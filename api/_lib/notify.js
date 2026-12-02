@@ -6,7 +6,7 @@ const DEFAULT_PREFERENCES = { week_ahead: true, email_frequency: 'monthly', emai
 const DIGEST_HOUR = 8;
 // Alerts that can't wait for a wrap-up: they're emailed right away (unless email is off or the
 // category is unticked) and left out of digests so they don't arrive twice.
-const URGENT_TYPES = new Set(['publish_failed', 'publish_unknown', 'connection_expired', 'connection_expiring', 'connection_signed_out', 'posts_at_risk', 'manual_due', 'worker_stalled', 'comment_failed']);
+const URGENT_TYPES = new Set(['client_review_done', 'publish_failed', 'publish_unknown', 'connection_expired', 'connection_expiring', 'connection_signed_out', 'posts_at_risk', 'manual_due', 'worker_stalled', 'comment_failed']);
 // Status colors shared by every email: green good, yellow attention, red warning, dark red emergency,
 // blue for plain updates. LEVEL_ORDER is most serious first.
 const STATUS_LEVELS = {
@@ -23,7 +23,7 @@ const TYPE_LEVELS = {
   worker_stalled: 'emergency', posts_at_risk: 'emergency',
   publish_failed: 'warning', connection_expired: 'warning', connection_signed_out: 'warning', comment_failed: 'warning', autopilot_error: 'warning',
   publish_unknown: 'attention', connection_expiring: 'attention', manual_due: 'attention', review_overdue: 'attention', approval_requested: 'attention', autopilot_review: 'attention',
-  approval_decided: 'good', client_review: 'good'
+  approval_decided: 'good', client_review: 'good', client_review_done: 'good'
 };
 const levelFor = (type, level) => (STATUS_LEVELS[level] ? level : TYPE_LEVELS[type] || 'info');
 const levelRank = (level) => LEVEL_ORDER.indexOf(STATUS_LEVELS[level] ? level : 'info');
@@ -97,7 +97,8 @@ async function sendEmail(to, subject, content, { replyTo = null } = {}) {
 
 // Creates in-app notifications and sends immediate emails. Never throws: a failed
 // notification must not undo the action that triggered it.
-async function notify({ workspaceId, audience = 'admins', userIds = [], excludeUserId, type, category, title, body = '', view = null, data = {}, cta = null, level = null }) {
+// `email` ({ intro, sections }) gives the emailed version more detail than the in-app notification.
+async function notify({ workspaceId, audience = 'admins', userIds = [], excludeUserId, type, category, title, body = '', view = null, data = {}, cta = null, level = null, email = null }) {
   const urgent = URGENT_TYPES.has(type);
   const status = levelFor(type, level);
   data = { ...data, level: status, ...(urgent ? { urgent: true } : {}) };
@@ -117,7 +118,7 @@ async function notify({ workspaceId, audience = 'admins', userIds = [], excludeU
       for (const member of recipients) {
         const prefs = withDefaults(preferences.get(member.user_id));
         if (!(prefs.email_frequency === 'immediate' || (urgent && prefs.email_frequency !== 'off')) || !prefs.email_categories.includes(category) || !member.email) continue;
-        await sendEmail(member.email, ['emergency', 'warning'].includes(status) ? `${STATUS_LEVELS[status].label}: ${title}` : title, renderEmail({ heading: title, intro: body || 'There is new activity in your SignalDesk workspace.', sections: [], status: status === 'info' ? null : STATUS_LEVELS[status], ...(cta ? { ctaLabel: cta.label, ctaUrl: cta.url } : {}) }))
+        await sendEmail(member.email, ['emergency', 'warning'].includes(status) ? `${STATUS_LEVELS[status].label}: ${title}` : title, renderEmail({ heading: title, intro: email?.intro || body || 'There is new activity in your SignalDesk workspace.', sections: email?.sections || [], ...(view ? { ctaUrl: `${appUrl().replace(/\/+$/, '')}/#${view}` } : {}), status: status === 'info' ? null : STATUS_LEVELS[status], ...(cta ? { ctaLabel: cta.label, ctaUrl: cta.url } : {}) }))
           .catch((error) => console.error('Immediate email failed:', error.message));
       }
     }

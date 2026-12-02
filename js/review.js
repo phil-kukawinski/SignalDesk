@@ -18,6 +18,33 @@
     return result;
   }
 
+  // Finalize review: after the first response, a bar reminds the client to send the team one summary email.
+  let responses = 0;
+  function noteResponse(count = 1) {
+    responses += count;
+    const bar = $('#finish-bar');
+    bar.hidden = false;
+    $('#finish-bar-text').textContent = `${responses} response${responses === 1 ? '' : 's'} so far. Finalize when you’re done.`;
+    $('#finish-status').textContent = '';
+  }
+  async function finishReview() {
+    const name = $('#review-name').value.trim();
+    if (!name) { toast('Add your name at the top first.'); $('#review-name').focus(); return; }
+    const buttons = document.querySelectorAll('[data-finish]');
+    buttons.forEach((button) => { button.disabled = true; });
+    try {
+      await api({ action: 'finish', name, comment: $('#finish-note').value.trim() });
+      responses = 0;
+      $('#finish-bar').hidden = true;
+      $('#finish-note').value = '';
+      $('#finish-status').textContent = 'Sent. The team got one email with your review. Thank you!';
+      toast('Review sent to the team. Thank you!');
+    } catch (error) {
+      toast(error.message);
+    }
+    buttons.forEach((button) => { button.disabled = false; });
+  }
+
   function chip(post) {
     if (post.clientStatus === 'approved') return '<span class="review-chip approved">You approved</span>';
     if (post.clientStatus === 'changes_requested') return '<span class="review-chip changes">Changes requested</span>';
@@ -49,6 +76,7 @@
         const result = await api({ action: 'approve-many', postIds: chunk.map((post) => post.id), name, comment: '', notify: last, total });
         released += result.released;
         chunk.forEach((post) => { post.clientStatus = 'approved'; post.notes.push({ author: name, body: '', decision: 'approved' }); });
+        noteResponse(chunk.length);
       }
       toast(released ? `Approved ${total}. ${released === 1 ? 'One is' : `${released} are`} now scheduled.` : `Approved ${total}. Thank you!`);
     } catch (error) {
@@ -94,6 +122,7 @@
   }
 
   document.addEventListener('click', async (event) => {
+    if (event.target.closest('[data-finish]')) { finishReview(); return; }
     const approveButton = event.target.closest('#review-approve-all');
     if (approveButton) { approveAll(approveButton); return; }
     if (approveArmed) { approveArmed = false; renderApproveAll(); }
@@ -130,6 +159,7 @@
         toast('Comment sent.');
       }
       post.notes.push({ author: name, body: comment, decision: button.dataset.decision || null });
+      noteResponse();
       // An approved post slides out of Upcoming and into the Approved tab.
       const leaving = button.dataset.decision === 'approved' && filter !== 'approved';
       if (leaving && !matchMedia('(prefers-reduced-motion: reduce)').matches) { card.classList.add('leaving'); renderCounts(); await new Promise((done) => setTimeout(done, 320)); }
@@ -195,7 +225,7 @@
     try {
       const data = await api({ action: 'load', campaign });
       posts = data.posts;
-      if (data.client.language === 'es' && window.reviewLanguage) window.reviewLanguage('es');
+      if (data.client.language !== 'en' && window.reviewLanguage) window.reviewLanguage(data.client.language);
       document.title = `${data.client.name} · Content review`;
       $('#review-client').textContent = data.client.name;
       $('#review-workspace').textContent = `Content review from ${data.workspace}`;
@@ -211,6 +241,7 @@
       const feed = `${location.origin}/api/review?format=ics&t=${encodeURIComponent(token)}`;
       $('#portal-calendar-link').href = feed.replace(/^https?:/, 'webcal:');
       $('#portal-calendar').hidden = !posts.length;
+      $('#review-finish').hidden = !posts.length;
     } catch (error) {
       $('#review-client').textContent = 'Review unavailable';
       $('#review-intro').textContent = error.message;

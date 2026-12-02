@@ -1,8 +1,13 @@
-// The words in client reports (the report page, the PDF, and the monthly report email), in English and
-// Spanish. A client's brand kit picks the language (Brand kit → Language on client pages). Shared by
+// The words in client reports (the report page, the PDF, and the monthly report email), in English,
+// Spanish, and Canadian French. A client's brand kit picks the language (Brand kit → Language on client pages). Shared by
 // the browser and the server (api/_lib/notify.js, api/_lib/reports.js), so both say the same thing.
 /* global module */
 (function (root) {
+  const MONTH_NAMES = ['January', 'February', 'March', 'April', 'May', 'June', 'July', 'August', 'September', 'October', 'November', 'December'];
+  const MONTHS_FR = ['janvier', 'février', 'mars', 'avril', 'mai', 'juin', 'juillet', 'août', 'septembre', 'octobre', 'novembre', 'décembre'];
+  const SHORT_FR = ['janv.', 'févr.', 'mars', 'avr.', 'mai', 'juin', 'juill.', 'août', 'sept.', 'oct.', 'nov.', 'déc.'];
+  // French counts 0 and 1 as singular; numbers use French spacing ("1 234").
+  const pluralFr = (n, one, many) => (n === null || n === undefined ? `— ${many}` : `${Number(n).toLocaleString('fr-CA')} ${n < 2 ? one : many}`);
   const MONTHS_ES = { January: 'enero', February: 'febrero', March: 'marzo', April: 'abril', May: 'mayo', June: 'junio', July: 'julio', August: 'agosto', September: 'septiembre', October: 'octubre', November: 'noviembre', December: 'diciembre' };
   // Metrics a network didn't report are null and show as "—".
   const plural = (n, one, many) => (n === null || n === undefined ? `— ${many}` : `${Number(n).toLocaleString('en-US')} ${n === 1 ? one : many}`);
@@ -48,7 +53,29 @@
         .replace(/ to date$/, ' hasta hoy').replace(/^Last (\d+) days$/, 'Últimos $1 días')
     }
   };
-  function reportWords(language) { return WORDS[language === 'es' ? 'es' : 'en']; }
+  WORDS.fr = {
+    locale: 'fr-CA',
+    title: (name, campaign) => (campaign ? `Rapport de campagne de ${name}` : `Rapport sur les médias sociaux de ${name}`),
+    campaign: 'Campagne', prepared: 'Préparé le',
+    kpi: { postCount: 'Publications', views: 'Vues', reach: 'Portée', engagements: 'Interactions', engagementRate: 'Taux d’interaction', likes: 'J’aime', comments: 'Commentaires', shares: 'Partages', clicks: 'Clics' },
+    whatWorked: 'Ce qui a fonctionné', highlights: 'Faits saillants', topPosts: 'Meilleures publications', posts: 'Publications', byNetwork: 'Par réseau',
+    date: 'Date', network: 'Réseau', post: 'Publication', view: 'Voir',
+    noPosts: 'Aucune publication pendant cette période.', noCaption: '(sans texte)',
+    moreScheduled: (n) => (n === 1 ? 'Une autre publication est planifiée pendant cette période.' : `${n} autres publications sont planifiées pendant cette période.`),
+    same: 'Comme avant', percent: (change) => `${change >= 0 ? '+' : ''}${change} % par rapport à la période précédente`, upFrom: (before) => `en hausse depuis ${Number(before).toLocaleString('fr-CA')}`,
+    points: (diff) => `${diff >= 0 ? '+' : ''}${String(diff).replace('.', ',')} pts par rapport à la période précédente`, upDown: (up, amount, unit = '%') => `${up ? 'Hausse' : 'Baisse'} de ${String(amount).replace('.', ',')}${unit === '%' ? ' %' : ' pts'} par rapport à la période précédente`,
+    postCount: (n) => pluralFr(n, 'publication', 'publications'), viewsCount: (n) => pluralFr(n, 'vue', 'vues'), engagementsCount: (n) => pluralFr(n, 'interaction', 'interactions'),
+    published: (n) => pluralFr(n, 'publication', 'publications'), rate: (value) => `taux d’interaction de ${String(value).replace('.', ',')} %`, overReach: 'plus d’interactions que de personnes atteintes',
+    footnote: 'Les interactions comprennent les J’aime, commentaires, partages, enregistrements et clics, sauf si un réseau fournit son propre total. Les mesures qu’un réseau ne fournit pas sont indiquées par —.',
+    emailFooter: 'Les mesures proviennent de chaque réseau et peuvent changer légèrement au fil des mises à jour.', team: 'Votre équipe des médias sociaux',
+    page: (index, count) => `Page ${index} de ${count}`,
+    // "November 2026" → "novembre 2026"; "Nov 3" → "3 nov."; "Last 30 days" → "30 derniers jours".
+    periodLabel: (label) => String(label || '')
+      .replace(/\b(January|February|March|April|May|June|July|August|September|October|November|December) (\d{4})\b/g, (m, month, year) => `${MONTHS_FR[MONTH_NAMES.indexOf(month)]} ${year}`)
+      .replace(/\b(Jan|Feb|Mar|Apr|May|Jun|Jul|Aug|Sep|Oct|Nov|Dec) (\d{1,2})\b/g, (m, month, day) => `${day} ${SHORT_FR[MONTH_NAMES.findIndex((name) => name.startsWith(month))]}`)
+      .replace(/ to date$/, ' jusqu’à aujourd’hui').replace(/^Last (\d+) days$/, '$1 derniers jours')
+  };
+  function reportWords(language) { return WORDS[language] || WORDS.en; }
   if (typeof module !== 'undefined' && module.exports) module.exports = { reportWords };
   else root.reportWords = reportWords;
 })(typeof window !== "undefined" ? window : globalThis);

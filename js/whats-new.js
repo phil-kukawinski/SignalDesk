@@ -1,8 +1,9 @@
 // A short "New in SignalDesk" note on Home, shown once per device after an update, so people notice
 // what changed without a tour. Bump WHATS_NEW.id when the list changes. Brand-new people skip it:
 // they get the welcome tour instead.
-const WHATS_NEW={id:'2026-12-01',items:[
-  'Clients set to Spanish now get their reports, PDFs, and monthly report emails in Spanish too.',
+const WHATS_NEW={id:'2026-12-02',items:[
+  'Client pages and reports now come in French (Canadian) as well as Spanish: Brand kit → Language on client pages.',
+  'Clients can now Finalize review on their review link, and admins get one email summing up everything they approved, changed, or commented on.',
   'Social Inbox now has direct messages from each client’s Facebook Page and Instagram, one client at a time. Mark a conversation done once it’s handled.',
   'Assign posts to teammates, @mention them in notes, and get a week-ahead email on Mondays.',
   'The calendar can color by network, status, or content pillar, show gaps, and move several posts at once.',

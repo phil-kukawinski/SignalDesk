@@ -176,6 +176,8 @@ The brand kit opens after you add a client. You can also open it any time from t
   - **Print** saves the visible range as a PDF.
 - **Approvals:** posts from members with the User role wait here for an admin to approve.
 - **Client review links** (client card → **Review link**): clients approve or request changes without an account, and can subscribe to a calendar feed.
+  - Approved posts move from Upcoming to the **Approved** tab.
+  - When they're done, **Finalize review** sends admins one email that sums up the review: changes requested first, then comments, then approvals, plus an optional note. A bar at the bottom reminds them after their first response. Each email covers only what's new since the last one. Admins get it unless their email is set to Off or Approvals is unticked in Settings → Notifications.
 - **Link in bio** (client card): a public page at `/b/client-name`.
 
 ### After it publishes
@@ -192,7 +194,7 @@ The brand kit opens after you add a client. You can also open it any time from t
   - **Reports:** **Client report** (a branded PDF), **Weekly Top Posts**, and **Campaigns**.
   - **Export report:** a CSV.
 - Monthly client report emails can be turned on in each brand kit.
-- A client whose brand kit sets **Language on client pages** to Español gets the report page, the PDF, the monthly report email, and the AI "What worked" paragraph in Spanish. Buttons meant for your team stay in English.
+- A client whose brand kit sets **Language on client pages** to Español or Français gets the review page, the report page, the PDF, the monthly report email, and the AI "What worked" paragraph in that language. French is Canadian French and addresses the client as "vous". Buttons meant for your team stay in English.
 
 ---
 

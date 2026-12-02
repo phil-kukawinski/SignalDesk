@@ -1561,3 +1561,7 @@ create policy "Users can upload their social media"
     and (storage.foldername(name))[1] = auth.uid()::text
     and public.storage_upload_allowed(name)
   );
+
+-- December 2026: Finalize review on client review links sends the admins one summary email. The time of the
+-- last one, so the next summary covers only what's new.
+alter table public.review_links add column if not exists finished_at timestamptz;

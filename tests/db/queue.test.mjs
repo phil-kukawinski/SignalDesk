@@ -949,6 +949,32 @@ assert.deepEqual([afterReview.client_status, afterReview.status], ['approved', '
 assert.equal((await q(`select count(*)::int n from notifications where type='client_review' and title not like '%by email%' and title not like '%wasn%'`))[0].n, 2);
 r = await reviewCall({ token: reviewToken, action: 'decide', postId: postId, decision: 'approved', name: 'Dana' });
 assert.equal(r.status, 404, 'published posts are not reviewable');
+// Finalize review: one email to the admins summing up the review; the next one covers only what's new.
+{
+  Object.assign(process.env, { RESEND_API_KEY: 're_test', NOTIFY_FROM_EMAIL: 'SignalDesk <hi@x.com>' });
+  const sent = [], before = networkHandler;
+  networkHandler = (c) => { if (c.url === 'https://api.resend.com/emails') { sent.push(JSON.parse(c.body)); return reply({ id: 'f' }); } return before(c); };
+  await db.exec(`insert into notification_preferences (user_id, email_frequency) values ('${ADMIN}', 'weekly') on conflict (user_id) do update set email_frequency = 'weekly'`);
+  r = await reviewCall({ token: reviewToken, action: 'finish', comment: 'Looks great' });
+  assert.equal(r.status, 400, 'needs a name');
+  r = await reviewCall({ token: reviewToken, action: 'finish', name: 'Dana (client)', comment: 'Thanks, team!' });
+  assert.equal(r.status, 200, JSON.stringify(r.payload));
+  assert.deepEqual([r.payload.approved, r.payload.changes, r.payload.comments], [1, 0, 0], 'asking for changes, then approving, counts as approved');
+  assert.equal(sent.length, 1, 'one email, to the one admin, even on a weekly digest');
+  assert.deepEqual(sent[0].to, ['owner@x.com']);
+  assert.match(sent[0].subject, /finished reviewing/);
+  assert.match(sent[0].html, /Approved \(1\)/);
+  assert.match(sent[0].html, /Use the new logo/, 'the comments on each post are in the email');
+  assert.match(sent[0].html, /Thanks, team!/);
+  assert.equal((await q(`select count(*)::int n from notifications where type='client_review_done'`))[0].n, 1);
+  r = await reviewCall({ token: reviewToken, action: 'finish', name: 'Dana (client)' });
+  assert.equal(r.status, 400, 'nothing new since the last finished review');
+  assert.match(r.payload.error, /Nothing new to send yet/);
+  assert.equal(sent.length, 1);
+  networkHandler = before;
+  delete process.env.RESEND_API_KEY; delete process.env.NOTIFY_FROM_EMAIL;
+  await db.exec(`delete from notification_preferences where user_id = '${ADMIN}'`);
+}
 // --- Campaigns: the board's numbers, a campaign's posts, and a client approving them all at once ---
 const launchIds = [];
 for (const text of ['Launch one', 'Launch two', 'Launch three']) {

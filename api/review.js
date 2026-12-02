@@ -22,6 +22,26 @@ async function findLink(token) {
   return link && Date.parse(link.expires_at) > Date.now() ? link : null;
 }
 
+// What a client did on each post since the last finished review: the latest decision wins (approving after
+// asking for changes counts as approved), and every comment is kept in order.
+function reviewSummary(notes, postsById) {
+  const byPost = new Map();
+  for (const item of notes) {
+    const entry = byPost.get(item.post_id) || { title: postsById.get(item.post_id)?.title || 'Untitled post', at: postsById.get(item.post_id)?.scheduled_for, decision: null, notes: [] };
+    if (item.decision) entry.decision = item.decision;
+    if (String(item.body || '').trim()) entry.notes.push(`${item.author_name}: ${String(item.body).trim().slice(0, 500)}`);
+    byPost.set(item.post_id, entry);
+  }
+  const entries = [...byPost.values()];
+  return {
+    changes: entries.filter((item) => item.decision === 'changes_requested'),
+    approved: entries.filter((item) => item.decision === 'approved'),
+    comments: entries.filter((item) => !item.decision && item.notes.length),
+    reviewers: [...new Set(notes.map((item) => item.author_name))],
+    total: entries.length
+  };
+}
+
 function publicPost(row, notes) {
   const platforms = [...new Set((row.publish_jobs || []).filter((job) => job.status !== 'canceled').map((job) => job.platform))];
   return {
@@ -106,7 +126,7 @@ module.exports = async function handler(req, res) {
       // Clients see their own comments, never the team's internal notes.
       const notes = rows.length ? await listNotes(link.workspace_id, rows.map((row) => row.id), { clientOnly: true }) : [];
       return send(res, 200, {
-        client: { name: client.name, language: client.language === 'es' ? 'es' : 'en', initials: client.initials, color: client.brand?.colors?.[0] || client.text || '#5b8db8', logo: /^https:\/\//.test(client.brand?.logo || '') ? client.brand.logo : '' },
+        client: { name: client.name, language: ['es', 'fr'].includes(client.language) ? client.language : 'en', initials: client.initials, color: client.brand?.colors?.[0] || client.text || '#5b8db8', logo: /^https:\/\//.test(client.brand?.logo || '') ? client.brand.logo : '' },
         workspace: state.settings?.name || 'SignalDesk',
         expiresAt: link.expires_at,
         campaign,
@@ -196,6 +216,41 @@ module.exports = async function handler(req, res) {
         });
       }
       return send(res, 200, { ok: true, approved, released });
+    }
+
+    // Finalize review: one email to the admins summing up what the client did since the last one,
+    // instead of nothing (or an email per click). The per-post notifications in the app stay as they are.
+    if (body.action === 'finish') {
+      if (!name) return send(res, 400, { error: 'Add your name so the team knows who reviewed this.' });
+      const note = comment.slice(0, 1000);
+      const allowed = await databaseRequest('rpc/use_daily_allowance', { method: 'POST', body: JSON.stringify({ p_name: `review-finish:${link.id}:${new Date().toISOString().slice(0, 10)}`, p_limit: 10 }) });
+      if (allowed === false) return send(res, 429, { error: 'That’s enough finished reviews for today on this link. The team has your feedback.' });
+      const [row] = await databaseRequest(`review_links?id=eq.${link.id}&select=created_at,finished_at`).catch(() => null)
+        || await databaseRequest(`review_links?id=eq.${link.id}&select=created_at`) || [];
+      const since = row?.finished_at || row?.created_at || new Date(Date.now() - 30 * 86400000).toISOString();
+      const notes = await databaseRequest(`post_notes?workspace_id=eq.${link.workspace_id}&author_kind=eq.client&created_at=gt.${encodeURIComponent(since)}&select=post_id,author_name,body,decision,created_at&order=created_at.asc&limit=500`) || [];
+      const ids = [...new Set(notes.map((item) => item.post_id))];
+      const postRows = ids.length ? await databaseRequest(`scheduled_posts?id=in.(${ids.join(',')})&client_id=eq.${encodeURIComponent(link.client_id)}&select=id,title,scheduled_for`) || [] : [];
+      const postsById = new Map(postRows.map((item) => [item.id, item]));
+      const summary = reviewSummary(notes.filter((item) => postsById.has(item.post_id)), postsById);
+      if (!summary.total && !note) return send(res, 400, { error: 'Nothing new to send yet. Approve a post, ask for changes, or leave a comment first.' });
+      const timeZone = require('./_lib/core').clientTimeZone(state, client.id);
+      const when = (at) => (at ? new Date(at).toLocaleString('en-US', { weekday: 'short', month: 'short', day: 'numeric', hour: 'numeric', minute: '2-digit', timeZone }) : '');
+      const counts = [summary.changes.length && `${summary.changes.length} need${summary.changes.length === 1 ? 's' : ''} changes`, summary.comments.length && `${summary.comments.length} comment${summary.comments.length === 1 ? '' : 's'}`, summary.approved.length && `${summary.approved.length} approved`].filter(Boolean).join(' · ');
+      const sections = [
+        ...(note ? [{ title: 'Their note', items: [{ title: '', body: note }] }] : []),
+        ...(summary.changes.length ? [{ title: `Needs changes (${summary.changes.length})`, items: summary.changes.map((item) => ({ title: item.title, meta: when(item.at), body: item.notes.join('\n'), badge: 'Changes', color: '#ca8a04' })) }] : []),
+        ...(summary.comments.length ? [{ title: `Comments (${summary.comments.length})`, items: summary.comments.map((item) => ({ title: item.title, meta: when(item.at), body: item.notes.join('\n') })) }] : []),
+        ...(summary.approved.length ? [{ title: `Approved (${summary.approved.length})`, items: summary.approved.map((item) => ({ title: item.title, meta: when(item.at), ...(item.notes.length ? { body: item.notes.join('\n') } : {}), color: '#16a34a' })) }] : [])
+      ];
+      const reviewers = [...new Set([name, ...summary.reviewers])];
+      await notify({
+        workspaceId: link.workspace_id, audience: 'admins', type: 'client_review_done', category: 'approvals', level: summary.changes.length ? 'attention' : 'good',
+        title: `${client.name} finished reviewing`, body: `${reviewers.join(', ')}: ${counts || 'a note for the team'}.`, view: 'calendar',
+        email: { intro: `${reviewers.join(', ')} finished reviewing ${client.name}’s posts${counts ? `: ${counts}` : ''}.`, sections }
+      });
+      await databaseRequest(`review_links?id=eq.${link.id}`, { method: 'PATCH', headers: { prefer: 'return=minimal' }, body: JSON.stringify({ finished_at: new Date().toISOString() }) }).catch(() => {});
+      return send(res, 200, { ok: true, ...Object.fromEntries(['changes', 'comments', 'approved'].map((key) => [key, summary[key].length])) });
     }
 
     const post = await reviewablePost(link, body.postId);

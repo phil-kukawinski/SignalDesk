@@ -232,7 +232,7 @@ async function runWeeklyReports({ encryptionKey, limit = 3 } = {}) {
 
 // A few plain-language takeaways from a report, worked out from the posts themselves.
 // `previous` is the report for the same length of time just before (optional).
-// Highlight sentences in the client's language (Brand kit → Language on client pages).
+// Highlight sentences in the client's language (Brand kit → Language on client pages): English, Spanish, or Canadian French.
 const HIGHLIGHTS = {
   en: {
     locale: 'en-US',
@@ -255,12 +255,23 @@ const HIGHLIGHTS = {
     photos: (times) => `Las publicaciones con foto tuvieron en promedio ${times}× las interacciones de los videos.`,
     day: (day, count) => `Las publicaciones de los ${/s$/.test(day) ? day : `${day}s`} funcionaron mejor, con ${count} de promedio.`,
     engagements: (n) => `${n.toLocaleString('es')} ${n === 1 ? 'interacción' : 'interacciones'}`
+  },
+  fr: {
+    locale: 'fr-CA',
+    up: (change, total, before) => `Les interactions ont augmenté de ${change} % par rapport à la période précédente (${total}, comparativement à ${before}).`,
+    down: (change, total, before) => `Les interactions ont diminué de ${change} % par rapport à la période précédente (${total}, comparativement à ${before}).`,
+    network: (name, share, posts) => `${name} a généré ${share} % des interactions avec ${posts} % des publications.`,
+    top: (caption, name, count, times) => `La meilleure publication${caption ? ` (« ${caption} »)` : ''} sur ${name} a obtenu ${count}, soit ${String(times).replace('.', ',')} fois la moyenne.`,
+    videos: (times) => `Les vidéos ont obtenu en moyenne ${String(times).replace('.', ',')} fois plus d’interactions que les publications avec photo.`,
+    photos: (times) => `Les publications avec photo ont obtenu en moyenne ${String(times).replace('.', ',')} fois plus d’interactions que les vidéos.`,
+    day: (day, count) => `Les publications du ${day} ont le mieux fonctionné, avec ${count} en moyenne.`,
+    engagements: (n) => `${n.toLocaleString('fr-CA')} ${n < 2 ? 'interaction' : 'interactions'}`
   }
 };
 
 function reportHighlights(report, previous = null, { timeZone = 'America/New_York', language = 'en' } = {}) {
   const { PLATFORM_LABELS } = require('./publishing');
-  const say = HIGHLIGHTS[language === 'es' ? 'es' : 'en'];
+  const say = HIGHLIGHTS[language] || HIGHLIGHTS.en;
   const label = (platform) => PLATFORM_LABELS[platform] || platform;
   const rows = report.rows.filter((row) => typeof row.metrics?.engagements === 'number');
   const total = rows.reduce((sum, row) => sum + row.metrics.engagements, 0);

@@ -5,7 +5,7 @@ const PDF_WIDTHS={
   bold:[278,333,474,556,556,889,722,238,333,333,389,584,278,333,278,278,556,556,556,556,556,556,556,556,556,556,333,333,584,584,584,611,975,722,722,722,722,667,611,778,722,278,556,722,611,833,722,778,667,778,722,667,611,722,667,944,667,667,611,333,278,333,584,556,333,556,611,556,611,556,333,611,611,278,278,556,278,889,611,611,611,611,389,556,333,611,556,778,556,556,500,389,280,389,584]
 };
 // Characters outside plain ASCII that Helvetica's WinAnsi encoding has; anything else prints as "?".
-const PDF_WINANSI={'€':128,'‚':130,'„':132,'…':133,'‘':145,'’':146,'“':147,'”':148,'•':149,'–':150,'—':151,'™':153,'·':183};
+const PDF_WINANSI={'\u202f':160,'€':128,'‚':130,'„':132,'…':133,'‘':145,'’':146,'“':147,'”':148,'•':149,'–':150,'—':151,'™':153,'·':183};
 function pdfBytes(text){const out=[];for(const char of String(text??'')){const code=char.codePointAt(0);if(code>=32&&code<127)out.push(code);else if(PDF_WINANSI[char])out.push(PDF_WINANSI[char]);else if(code>=160&&code<=255)out.push(code);else if(char==='\n'||char==='\t')out.push(32);else if(code>255)out.push(63);}return out;}
 function pdfString(text){return pdfBytes(text).map(code=>code===40||code===41||code===92?`\\${String.fromCharCode(code)}`:code>126?`\\${code.toString(8).padStart(3,'0')}`:String.fromCharCode(code)).join('');}
 function pdfTextWidth(text,size,bold){const table=PDF_WIDTHS[bold?'bold':'regular'];return pdfBytes(text).reduce((sum,code)=>sum+(code>=32&&code<127?table[code-32]:556),0)*size/1000;}

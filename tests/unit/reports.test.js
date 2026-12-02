@@ -37,6 +37,22 @@ assert.equal(es.periodLabel('December 2026 to date'), 'diciembre de 2026 hasta h
 assert.equal(es.periodLabel('Nov 3 – Dec 1'), '3 nov – 1 dic');
 assert.equal(es.engagementsCount(1), '1 interacción');
 assert.equal(es.viewsCount(null), '— vistas');
-assert.equal(reportWords('fr'), reportWords('en'), 'anything else is English');
+assert.equal(reportWords('de'), reportWords('en'), 'anything else is English');
 assert.deepEqual(Object.keys(es.kpi), Object.keys(reportWords('en').kpi));
+// Canadian French, for clients in Ontario and Quebec.
+const french = reportHighlights(report, { totals: { engagements: 400 } }, { language: 'fr' });
+assert.equal(french.length, lines.length, 'the same highlights in French');
+assert.equal(french[0], 'Les interactions ont augmenté de 25 % par rapport à la période précédente (500, comparativement à 400).');
+assert.match(french[2], /soit 3,6 fois la moyenne\.$/);
+assert.equal(french[4], 'Les publications du mardi ont le mieux fonctionné, avec 115 interactions en moyenne.');
+const fr = reportWords('fr');
+assert.deepEqual(Object.keys(fr).sort(), Object.keys(reportWords('en')).sort(), 'French has every report word');
+assert.deepEqual(Object.keys(fr.kpi), Object.keys(reportWords('en').kpi));
+assert.equal(fr.periodLabel('November 2026'), 'novembre 2026');
+assert.equal(fr.periodLabel('Last 90 days'), '90 derniers jours');
+assert.equal(fr.periodLabel('Nov 3 – Dec 1'), '3 nov. – 1 déc.');
+assert.equal(fr.engagementsCount(0), '0 interaction');
+assert.equal(fr.engagementsCount(1234).replace(/\s/g, ' '), '1 234 interactions');
+assert.equal(changeText(124, 100, { language: 'fr' }), '+24 % par rapport à la période précédente');
+assert.equal(changeText(4.2, 3.5, { points: true, language: 'fr' }), '+0,7 pts par rapport à la période précédente');
 console.log('report tests passed');

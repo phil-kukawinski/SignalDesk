@@ -34,6 +34,13 @@
       <button type="button" class="review-approve-all" id="review-approve-all" hidden></button>
     </div>
     <div id="review-list" class="review-list"></div>
+    <section class="review-finish" id="review-finish" hidden aria-labelledby="finish-title">
+      <h2 id="finish-title">Done reviewing?</h2>
+      <p>Finalize your review and the team gets one email with everything you approved, asked to change, or commented on.</p>
+      <label class="files-note">Anything else for the team? <small>(optional)</small><textarea id="finish-note" maxlength="1000" rows="2"></textarea></label>
+      <button type="button" class="review-send" id="finish-send" data-finish>Finalize review</button>
+      <p class="files-status" id="finish-status" role="status"></p>
+    </section>
     <p class="portal-calendar" id="portal-calendar" hidden><a id="portal-calendar-link" href="#">Add these posts to my calendar</a> <small>Google Calendar, Outlook, or Apple Calendar. It stays up to date.</small></p>
     </section>
     <section id="portal-results" hidden><p class="review-intro" id="results-intro">Loading results…</p><div class="results-grid" id="results-grid"></div><div id="results-top"></div></section>
@@ -47,9 +54,10 @@
       </form>
     </section>
   </main>
+  <div class="review-finish-bar" id="finish-bar" hidden><span id="finish-bar-text"></span><button type="button" data-finish>Finalize review</button></div>
   <div id="review-toast" class="review-toast" role="status" aria-live="polite"></div>
   <script src="js/media-viewer.js"></script>
-  <script src="js/review-es.js"></script>
+  <script src="js/review-lang.js"></script>
   <script src="js/review.js"></script>
 </body>
 </html>
