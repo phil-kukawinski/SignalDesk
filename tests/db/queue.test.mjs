@@ -904,6 +904,45 @@ assert.deepEqual(reviewed.notes, [], 'internal notes stay internal');
 assert.ok(r.payload.posts.every((p) => p.versions.length), 'every post shows its networks');
 assert.ok(!JSON.stringify(r.payload).includes('created_by'));
 
+// Notes for the client: a team note marked "Show to client" appears on the post; pinned and dated notes on
+// the client appear on the page; a dated note can email the client a reminder, once per date.
+{
+  r = await call({ action: 'add-note', postId: reviewPostId, body: 'Is 10 AM OK, or is that a holiday?', clientVisible: true });
+  assert.equal(r.status, 200, JSON.stringify(r.payload));
+  const savedState = (await q(`select state from workspace_state where workspace_id='${WS}'`))[0].state;
+  const base = new Date(); base.setUTCHours(15, 0, 0, 0);
+  const day = (offset) => new Date(base.getTime() + offset * 86400000).toISOString().slice(0, 10);
+  const memos = [{ id: 'voice-1', text: 'Voice: warm and plain, no emoji.' }, { id: 'eblast-1', text: 'Schedule the eblast in Mailchimp.', date: day(1), repeat: 'weekly', remind: 'day-before' }, { id: 'old-1', text: 'Long gone', date: '2020-01-01' }];
+  await db.exec(`update workspace_state set state = jsonb_set(jsonb_set(state, '{clients,0,memos}', '${JSON.stringify(memos)}'::jsonb), '{clients,0,reports}', '{"emails":"dana@client.com"}'::jsonb) where workspace_id='${WS}'`);
+  r = await reviewCall({ token: reviewToken, action: 'load' });
+  const shared = r.payload.posts.find((p) => p.id === reviewPostId).notes;
+  assert.deepEqual(shared.map((note) => [note.body, note.team]), [['Is 10 AM OK, or is that a holiday?', true]], 'only the shared team note shows; the internal one stays hidden');
+  assert.deepEqual(r.payload.memos.pinned, [{ id: 'voice-1', text: 'Voice: warm and plain, no emoji.' }]);
+  assert.deepEqual(r.payload.memos.dated.slice(0, 3).map((memo) => memo.date), [day(1), day(8), day(15)], 'a weekly note shows on each date in the next 60 days');
+  assert.ok(r.payload.memos.dated.every((memo) => memo.id === 'eblast-1'), 'past notes don’t show');
+
+  Object.assign(process.env, { RESEND_API_KEY: 're_test', NOTIFY_FROM_EMAIL: 'SignalDesk <hi@x.com>' });
+  const mails = [], before = networkHandler;
+  networkHandler = (c) => { if (c.url === 'https://api.resend.com/emails') { mails.push(JSON.parse(c.body)); return reply({ id: 'n' }); } return before(c); };
+  const { processMemoReminders } = require(`${ROOT}/api/_lib/reminders.js`);
+  let out = await processMemoReminders({ encryptionKey: key, now: base.getTime() });
+  assert.equal(out.sent, 1, JSON.stringify(out));
+  assert.deepEqual(mails[0].to, ['dana@client.com']);
+  assert.match(mails[0].subject, /^Reminder: /);
+  assert.match(mails[0].html, /Schedule the eblast in Mailchimp\./);
+  assert.ok(mails[0].html.includes(`review.html#t=${reviewToken}`), 'the reminder links to their review page');
+  out = await processMemoReminders({ encryptionKey: key, now: base.getTime() + 3600000 });
+  assert.equal(out.sent, 0, 'once per date');
+  out = await processMemoReminders({ encryptionKey: key, now: base.getTime() + 86400000 });
+  assert.equal(out.sent, 0, 'no reminder on a day before nothing');
+  out = await processMemoReminders({ encryptionKey: key, now: base.getTime() + 7 * 86400000 });
+  assert.equal(out.sent, 1, 'the next week’s date gets its own reminder');
+  networkHandler = before;
+  delete process.env.RESEND_API_KEY; delete process.env.NOTIFY_FROM_EMAIL;
+  await db.query(`update workspace_state set state = $1 where workspace_id='${WS}'`, [savedState]);
+  await db.exec(`delete from post_notes where client_visible`);
+}
+
 // Renaming a campaign: scheduled and published posts, its drafts, and its review links all follow.
 {
   const soon = new Date(Date.now() + 3 * 86400000).toISOString();

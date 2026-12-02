@@ -1411,19 +1411,26 @@ async function openComments(workspaceId, { clientId = '', encryptionKey, now = D
 
 // --- Notes and client comments on a post ---
 
+// clientOnly: what a client may see on their review link: their own comments, plus team notes marked
+// "Show to client". The team's other notes stay internal.
 async function listNotes(workspaceId, postId, { clientOnly = false } = {}) {
-  const query = new URLSearchParams({ select: 'id,post_id,author_name,author_kind,body,decision,created_at', workspace_id: `eq.${workspaceId}`, order: 'created_at.asc', limit: '200' });
-  query.set('post_id', Array.isArray(postId) ? `in.(${postId.join(',')})` : `eq.${postId}`);
-  if (clientOnly) query.set('author_kind', 'eq.client');
-  return (await databaseRequest(`post_notes?${query}`) || []).map((note) => ({
-    id: note.id, postId: note.post_id, author: note.author_name, kind: note.author_kind, body: note.body, decision: note.decision, at: note.created_at
+  const build = (withVisible) => {
+    const query = new URLSearchParams({ select: `id,post_id,author_name,author_kind,body,decision,created_at${withVisible ? ',client_visible' : ''}`, workspace_id: `eq.${workspaceId}`, order: 'created_at.asc', limit: '200' });
+    query.set('post_id', Array.isArray(postId) ? `in.(${postId.join(',')})` : `eq.${postId}`);
+    if (clientOnly) { if (withVisible) query.set('or', '(author_kind.eq.client,client_visible.is.true)'); else query.set('author_kind', 'eq.client'); }
+    return `post_notes?${query}`;
+  };
+  // Until the database update adds client_visible, read notes the old way.
+  const rows = await databaseRequest(build(true)).catch(() => databaseRequest(build(false)));
+  return (rows || []).map((note) => ({
+    id: note.id, postId: note.post_id, author: note.author_name, kind: note.author_kind, body: note.body, decision: note.decision, at: note.created_at, clientVisible: note.client_visible === true
   }));
 }
 
-async function addNote({ workspaceId, postId, authorId = null, authorName, kind, body, decision = null }) {
+async function addNote({ workspaceId, postId, authorId = null, authorName, kind, body, decision = null, clientVisible = false }) {
   const [note] = await databaseRequest('post_notes', {
     method: 'POST', headers: { prefer: 'return=representation' },
-    body: JSON.stringify({ workspace_id: workspaceId, post_id: postId, author_id: authorId, author_name: authorName.slice(0, 80), author_kind: kind, body: body.slice(0, 2000), decision })
+    body: JSON.stringify({ workspace_id: workspaceId, post_id: postId, author_id: authorId, author_name: authorName.slice(0, 80), author_kind: kind, body: body.slice(0, 2000), decision, ...(clientVisible ? { client_visible: true } : {}) })
   });
   return note;
 }

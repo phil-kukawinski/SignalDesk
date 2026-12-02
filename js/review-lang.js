@@ -20,7 +20,7 @@
     'Review unavailable': 'Revisión no disponible', 'Something went wrong. Try again.': 'Algo salió mal. Inténtalo de nuevo.', 'Comment': 'Comentario', 'Sections': 'Secciones',
     'Done reviewing?': '¿Terminaste de revisar?', 'Finalize your review and the team gets one email with everything you approved, asked to change, or commented on.': 'Finaliza tu revisión y el equipo recibirá un solo correo con todo lo que aprobaste, pediste cambiar o comentaste.',
     'Anything else for the team?': '¿Algo más para el equipo?', 'Finalize review': 'Finalizar revisión', 'Sent. The team got one email with your review. Thank you!': 'Enviado. El equipo recibió un correo con tu revisión. ¡Gracias!',
-    'Review sent to the team. Thank you!': 'Revisión enviada al equipo. ¡Gracias!', 'Nothing new to send yet. Approve a post, ask for changes, or leave a comment first.': 'Todavía no hay nada nuevo que enviar. Primero aprueba una publicación, pide cambios o deja un comentario.'
+    'Review sent to the team. Thank you!': 'Revisión enviada al equipo. ¡Gracias!', 'Note from the team': 'Nota del equipo', 'Notes from the team': 'Notas del equipo', 'From the team': 'Del equipo', 'Nothing new to send yet. Approve a post, ask for changes, or leave a comment first.': 'Todavía no hay nada nuevo que enviar. Primero aprueba una publicación, pide cambios o deja un comentario.'
   };
   const ES_PATTERNS = [
     [/^Yes, approve all (\d+)$/, 'Sí, aprobar las $1'], [/^Approve all (\d+)$/, 'Aprobar las $1'], [/^Approving… (\d+) of (\d+)$/, 'Aprobando… $1 de $2'],
@@ -52,7 +52,7 @@
     'Review unavailable': 'Révision non disponible', 'Something went wrong. Try again.': 'Une erreur s’est produite. Réessayez.', 'Comment': 'Commentaire', 'Sections': 'Sections',
     'Done reviewing?': 'Vous avez terminé?', 'Finalize your review and the team gets one email with everything you approved, asked to change, or commented on.': 'Finalisez votre révision et l’équipe recevra un seul courriel avec tout ce que vous avez approuvé, demandé de modifier ou commenté.',
     'Anything else for the team?': 'Autre chose pour l’équipe?', 'Finalize review': 'Finaliser la révision', 'Sent. The team got one email with your review. Thank you!': 'Envoyé. L’équipe a reçu un courriel avec votre révision. Merci!',
-    'Review sent to the team. Thank you!': 'Révision envoyée à l’équipe. Merci!', 'Nothing new to send yet. Approve a post, ask for changes, or leave a comment first.': 'Rien de nouveau à envoyer pour l’instant. Approuvez une publication, demandez des modifications ou laissez un commentaire d’abord.'
+    'Review sent to the team. Thank you!': 'Révision envoyée à l’équipe. Merci!', 'Note from the team': 'Note de l’équipe', 'Notes from the team': 'Notes de l’équipe', 'From the team': 'De l’équipe', 'Nothing new to send yet. Approve a post, ask for changes, or leave a comment first.': 'Rien de nouveau à envoyer pour l’instant. Approuvez une publication, demandez des modifications ou laissez un commentaire d’abord.'
   };
   const FR_PATTERNS = [
     [/^Yes, approve all (\d+)$/, 'Oui, approuver les $1'], [/^Approve all (\d+)$/, 'Tout approuver ($1)'], [/^Approving… (\d+) of (\d+)$/, 'Approbation… $1 sur $2'],

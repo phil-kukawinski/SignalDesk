@@ -59,4 +59,50 @@ async function processReviewReminders({ encryptionKey, now = Date.now(), limit =
   return { reminded, emailed };
 }
 
-module.exports = { processReviewReminders };
+// Reminder emails for dated notes on a client's review page (js/client-memos.js), such as "Schedule this
+// week's eblast": the day before or that morning, after 8 AM in the client's time zone, to the client's
+// report email addresses, with a link to their review page when one is active. Once per note and date.
+async function processMemoReminders({ encryptionKey, now = Date.now(), limit = 20 } = {}) {
+  if (!emailConfigured()) return { sent: 0, configured: false };
+  const { cleanMemo, memoOccurrences, memoEmailWords } = require('../../js/client-memos.js');
+  const { zonedParts, clientTimeZone } = require('./core');
+  const rows = await databaseRequest('workspace_state?select=workspace_id,state') || [];
+  const key = (parts) => `${parts.year}-${String(parts.month).padStart(2, '0')}-${String(parts.day).padStart(2, '0')}`;
+  let sent = 0;
+  for (const row of rows) {
+    for (const client of row.state?.clients || []) {
+      const memos = (Array.isArray(client.memos) ? client.memos : []).map(cleanMemo).filter((memo) => memo && memo.date && memo.remind !== 'none');
+      const emails = memos.length ? reportEmails(client.reports?.emails) : [];
+      if (!emails.length) continue;
+      const timeZone = clientTimeZone(row.state, client.id), local = zonedParts(new Date(now), timeZone);
+      if (local.hour < 8) continue;
+      const today = key(local), tomorrow = new Date(Date.parse(`${today}T00:00:00Z`) + 86400000).toISOString().slice(0, 10);
+      for (const memo of memos) {
+        if (sent >= limit) return { sent, configured: true };
+        const date = memo.remind === 'day-before' ? tomorrow : today;
+        if (!memoOccurrences(memo, date, date, 1).length) continue;
+        const runName = `memo-reminder:${row.workspace_id}:${client.id}:${memo.id}:${date}`;
+        if (await lastWorkerRun(runName)) continue;
+        const words = memoEmailWords(client.language);
+        const when = new Date(`${date}T12:00:00Z`).toLocaleDateString(words.locale, { weekday: 'long', month: 'long', day: 'numeric', timeZone: 'UTC' });
+        const team = row.state?.settings?.name || 'Your social media team';
+        const [link] = await databaseRequest(`review_links?workspace_id=eq.${row.workspace_id}&client_id=eq.${encodeURIComponent(client.id)}&revoked_at=is.null&expires_at=gt.${new Date(now).toISOString()}&token_ciphertext=not.is.null&select=label,token_ciphertext&order=created_at.desc&limit=5`).then((links) => (links || []).filter((item) => !String(item.label || '').startsWith('Campaign:'))).catch(() => []) || [];
+        let token = null;
+        if (link) { try { token = decryptSecret(link.token_ciphertext, encryptionKey); } catch { token = null; } }
+        const content = renderEmail({
+          eyebrow: team.toUpperCase(), heading: words.heading(when), intro: words.intro(team),
+          sections: [{ title: '', items: [{ title: '', body: memo.text }] }],
+          ...(token && appUrl() ? { ctaLabel: words.cta, ctaUrl: `${appUrl()}/review.html#t=${token}` } : { showCta: false }),
+          footer: words.footer
+        });
+        let delivered = 0;
+        for (const email of emails) await sendEmail(email, words.subject(when), content).then(() => { delivered += 1; }).catch((error) => console.error('Note reminder email failed:', error.message));
+        await recordWorkerRun(runName, { emails: delivered });
+        sent += 1;
+      }
+    }
+  }
+  return { sent, configured: true };
+}
+
+module.exports = { processReviewReminders, processMemoReminders };

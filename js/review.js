@@ -18,6 +18,30 @@
     return result;
   }
 
+  // Notes from the team: pinned ones above the posts, dated ones (repeats included) among the posts on their date.
+  let memos = { pinned: [], dated: [] };
+  const localDay = (at) => { const date = new Date(at); return `${date.getFullYear()}-${String(date.getMonth() + 1).padStart(2, '0')}-${String(date.getDate()).padStart(2, '0')}`; };
+  function memoCard(memo) {
+    const when = new Date(`${memo.date}T12:00:00`).toLocaleDateString(undefined, { weekday: 'long', month: 'long', day: 'numeric' });
+    return `<aside class="review-memo"><div class="review-memo-head"><span class="review-memo-label">Note from the team</span><time>${escapeHtml(when)}</time></div><p>${escapeHtml(memo.text)}</p></aside>`;
+  }
+  function renderPinned() {
+    const box = $('#review-pinned');
+    box.hidden = !memos.pinned.length;
+    box.innerHTML = memos.pinned.length ? `<h2>Notes from the team</h2>${memos.pinned.map((memo) => `<p>${escapeHtml(memo.text)}</p>`).join('')}` : '';
+  }
+  // Posts with the dated notes slotted in by day; a note comes before that day's posts.
+  function withMemos(shown) {
+    if (filter !== 'upcoming' || !memos.dated.length) return shown.map((post) => ({ post }));
+    const items = [], pending = [...memos.dated];
+    for (const post of shown) {
+      const day = localDay(post.scheduledFor);
+      while (pending.length && pending[0].date <= day) items.push({ memo: pending.shift() });
+      items.push({ post });
+    }
+    return [...items, ...pending.map((memo) => ({ memo }))];
+  }
+
   // Finalize review: after the first response, a bar reminds the client to send the team one summary email.
   let responses = 0;
   function noteResponse(count = 1) {
@@ -103,13 +127,17 @@
     renderCounts();
     const list = $('#review-list');
     const shown = posts.filter(FILTERS[filter] || FILTERS.upcoming);
+    const items = withMemos(shown);
     if (!shown.length) {
-      list.innerHTML = `<div class="review-empty">${emptyText()}</div>`;
+      list.innerHTML = `<div class="review-empty">${emptyText()}</div>${items.map((item) => memoCard(item.memo)).join('')}`;
       return;
     }
-    list.innerHTML = shown.map((post) => {
+    list.innerHTML = items.map(({ post, memo }) => {
+      if (memo) return memoCard(memo);
       const when = new Date(post.scheduledFor).toLocaleString(undefined, { weekday: 'long', month: 'long', day: 'numeric', hour: 'numeric', minute: '2-digit' });
-      const notes = post.notes.map((note) => `<li><b>${escapeHtml(note.author)}</b> ${note.decision === 'approved' ? 'approved' : note.decision === 'changes_requested' ? 'asked for changes' : 'commented'}${note.body ? `: ${escapeHtml(note.body)}` : ''}</li>`).join('');
+      const notes = post.notes.map((note) => (note.team
+        ? `<li class="team-note"><span class="team-label">From the team</span><b>${escapeHtml(note.author)}</b><span class="team-body">${escapeHtml(note.body)}</span></li>`
+        : `<li><b>${escapeHtml(note.author)}</b> ${note.decision === 'approved' ? 'approved' : note.decision === 'changes_requested' ? 'asked for changes' : 'commented'}${note.body ? `: ${escapeHtml(note.body)}` : ''}</li>`)).join('');
       return `<article class="review-card" data-post="${escapeHtml(post.id)}">
         <div class="review-card-head"><div><h2>${escapeHtml(post.title || 'Untitled post')}</h2><time>${escapeHtml(when)}${post.campaign ? ` · ${escapeHtml(post.campaign)}` : ''}</time></div>${chip(post)}</div>
         <div class="review-tabs" role="tablist">${post.versions.map((version, index) => `<button type="button" role="tab" class="${index ? '' : 'active'}" data-version="${index}">${escapeHtml(version.label)}</button>`).join('')}</div>
@@ -225,6 +253,7 @@
     try {
       const data = await api({ action: 'load', campaign });
       posts = data.posts;
+      memos = { pinned: data.memos?.pinned || [], dated: data.memos?.dated || [] };
       if (data.client.language !== 'en' && window.reviewLanguage) window.reviewLanguage(data.client.language);
       document.title = `${data.client.name} · Content review`;
       $('#review-client').textContent = data.client.name;
@@ -236,6 +265,7 @@
       const waiting = posts.filter((post) => post.status === 'waiting' && post.clientStatus !== 'approved').length;
       $('#review-intro').textContent = `${data.campaign ? `${data.campaign}: ` : ''}${posts.length} upcoming post${posts.length === 1 ? '' : 's'}${data.campaign ? '' : ' in the next 60 days'}${waiting ? `, ${waiting} waiting for your approval` : ''}. This link works until ${new Date(data.expiresAt).toLocaleDateString(undefined, { month: 'long', day: 'numeric' })}.`;
       $('#review-filter').hidden = !posts.length;
+      renderPinned();
       render();
       $('#portal-tabs').hidden = Boolean(data.campaign);
       const feed = `${location.origin}/api/review?format=ics&t=${encodeURIComponent(token)}`;

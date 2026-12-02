@@ -964,7 +964,7 @@ async function handleWorkspaceAction(action, body, { user, membership, encryptio
     const post = await getPost(workspaceId, body.postId);
     const text = typeof body.body === 'string' ? body.body.trim() : '';
     if (!text || text.length > 2000) return send(res, 400, { error: 'Write a note up to 2,000 characters.' });
-    const note = await addNote({ workspaceId, postId: post.id, authorId: user.id, authorName: membership.name, kind: 'team', body: text });
+    const note = await addNote({ workspaceId, postId: post.id, authorId: user.id, authorName: membership.name, kind: 'team', body: text, clientVisible: body.clientVisible === true });
     const asked = Array.isArray(body.mentions) ? [...new Set(body.mentions.filter((id) => typeof id === 'string' && validUuid(id) && id !== user.id))].slice(0, 20) : [];
     const mentioned = asked.length ? ((await databaseRequest(`workspace_members?workspace_id=eq.${workspaceId}&user_id=in.(${asked.join(',')})&select=user_id`)) || []).map((row) => row.user_id) : [];
     if (mentioned.length) {

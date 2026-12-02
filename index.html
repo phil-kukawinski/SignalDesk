@@ -26,7 +26,7 @@
   <link rel="preload" href="fonts/bricolage-latin.woff2" as="font" type="font/woff2" crossorigin>
   <link rel="preconnect" href="https://zuckwjjzhrcesrzbfdak.supabase.co" crossorigin>
   <link rel="preconnect" href="https://cdn.jsdelivr.net">
-  <link rel="stylesheet" href="css/app.min.css?v=5af1a68047">
+  <link rel="stylesheet" href="css/app.min.css?v=1b3271f2af">
 </head>
 <body class="signed-out">
   <svg class="svg-defs" aria-hidden="true" focusable="false"><defs><linearGradient id="sd-blue" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#0096ff"/><stop offset="1" stop-color="#0058eb"/></linearGradient></defs></svg>
@@ -383,8 +383,24 @@ Community 30"></textarea></div><div><label for="client-language">Language on cli
   <dialog id="review-dialog" class="auth-dialog wide-dialog">
     <div class="auth-form">
       <h2 id="review-title">Share for review</h2>
-      <p>Clients open the link to see upcoming posts for the next 60 days, approve them, or ask for changes. No account needed. Approving a post that’s waiting for approval schedules it. Clients never see your team’s notes.</p>
+      <p>Clients open the link to see upcoming posts for the next 60 days, approve them, or ask for changes. No account needed. Approving a post that’s waiting for approval schedules it. Clients don’t see your team’s notes on a post unless you tick Show to the client.</p>
       <div id="review-links" class="review-links"></div>
+      <section class="memo-section" aria-labelledby="memo-heading">
+        <h3 id="memo-heading">Notes on the review page</h3>
+        <p class="option-hint">For every review link of this client. Pinned notes sit at the top: voice, design notes, questions. Dated notes show among the posts on their date and can repeat, like a reminder to schedule an eblast.</p>
+        <div id="memo-list" class="memo-list"></div>
+        <form id="memo-form" class="memo-form">
+          <label for="memo-text">Note</label><textarea id="memo-text" class="field" maxlength="1000" rows="2" required placeholder="e.g. Schedule this week’s eblast in Mailchimp by 10 AM"></textarea>
+          <div class="memo-fields">
+            <div><label for="memo-when">Show</label><select id="memo-when" class="field"><option value="pinned">Pinned at the top</option><option value="date">On a date</option></select></div>
+            <div data-memo-dated hidden><label for="memo-date">Date</label><input type="date" id="memo-date" class="field"></div>
+            <div data-memo-dated hidden><label for="memo-repeat">Repeats</label><select id="memo-repeat" class="field"><option value="none">Doesn’t repeat</option><option value="weekly">Every week</option><option value="every-other-week">Every other week</option><option value="monthly">Monthly, same date</option><option value="monthly-weekday">Monthly, same weekday</option></select></div>
+            <div data-memo-until hidden><label for="memo-until">Until <small>(optional)</small></label><input type="date" id="memo-until" class="field"></div>
+          </div>
+          <div class="memo-remind" data-memo-dated hidden><label class="option-toggle"><input type="checkbox" id="memo-remind"> Email the client a reminder</label><select id="memo-remind-when" class="field inline-select" aria-label="When to send the reminder"><option value="day-before">the day before</option><option value="same-day">that morning</option></select><p class="option-hint" id="memo-remind-hint"></p></div>
+          <div class="memo-actions"><button class="secondary-button" type="submit" id="memo-save">Add note</button><button class="text-button" type="button" id="memo-cancel" hidden>Cancel</button></div>
+        </form>
+      </section>
       <div class="brand-grid"><div><label for="review-label">Label</label><input id="review-label" class="field" maxlength="80" placeholder="e.g. Dana at Harbor Coffee"></div><div><label for="review-days">Works for</label><select id="review-days" class="field"><option value="7">7 days</option><option value="14">14 days</option><option value="30" selected>30 days</option><option value="60">60 days</option><option value="90">90 days</option></select></div></div>
       <div id="review-new-link" class="review-new-link-group" hidden><label for="review-url">Review page</label><div class="review-new-link"><input id="review-url" class="field" readonly><button type="button" class="secondary-button" id="review-copy">Copy</button></div><label for="review-ics">Calendar feed <small>(subscribe in Google Calendar, Outlook, or Apple Calendar)</small></label><div class="review-new-link"><input id="review-ics" class="field" readonly><button type="button" class="secondary-button" id="review-ics-copy">Copy</button></div></div>
       <p class="auth-message" id="review-message" role="status"></p>
@@ -589,7 +605,7 @@ Community 30"></textarea></div><div><label for="client-language">Language on cli
   </template>
   <!-- Loads the app (js/app-files.json lists its sources, combined by `npm run bundle`). Anyone who might be signed in, or who followed
        an invite or password link, gets it right away; other visitors get it when they start to sign in or request an invite. -->
-  <script>(function(){var scripts=['https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2.117.2/dist/umd/supabase.js','js/config.js','js/app.min.js?v=10b0a8982c'],started=false,ready=false,signin=false,form=null;
+  <script>(function(){var scripts=['https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2.117.2/dist/umd/supabase.js','js/config.js','js/app.min.js?v=9f8027f4ee'],started=false,ready=false,signin=false,form=null;
 function start(){if(started)return;started=true;var markup=document.getElementById('app-markup');markup.replaceWith(markup.content);scripts.forEach(function(src,index){var script=document.createElement('script');script.src=src;script.async=false;if(index===scripts.length-1){script.onload=script.onerror=function(){ready=true;document.documentElement.style.cursor='';if(signin){var button=document.querySelector('[data-open-signin]');if(button)button.click();}if(form)form.requestSubmit();};}document.body.appendChild(script);});}
 function needed(){try{if(location.protocol==='file:'||location.search||(location.hash&&!/^#(features|networks|how|request)$/.test(location.hash))||sessionStorage.length)return true;for(var i=0;i<localStorage.length;i++)if(/^sb-.*-auth-token/.test(localStorage.key(i)))return true;return false;}catch(e){return true;}}
 if(needed()){start();return;}

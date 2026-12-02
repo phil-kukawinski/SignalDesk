@@ -48,7 +48,7 @@ function publicPost(row, notes) {
     id: row.id, title: row.title, scheduledFor: row.scheduled_for, status: row.status === 'pending_approval' ? 'waiting' : 'scheduled',
     clientStatus: row.client_status, campaign: row.campaign || '',
     versions: platforms.map((platform) => ({ platform, label: PLATFORM_LABELS[platform] || platform, ...contentFor(row, platform) })),
-    notes: notes.filter((note) => note.postId === row.id).map(({ author, body, decision, at }) => ({ author, body, decision, at }))
+    notes: notes.filter((note) => note.postId === row.id).map(({ author, body, decision, at, kind }) => ({ author, body, decision, at, ...(kind === 'team' ? { team: true } : {}) }))
   };
 }
 
@@ -123,14 +123,26 @@ module.exports = async function handler(req, res) {
       query.append('scheduled_for', `gte.${new Date(now - 86400000).toISOString()}`);
       query.append('scheduled_for', `lte.${new Date(now + (campaign ? CAMPAIGN_LOOKAHEAD_DAYS : LOOKAHEAD_DAYS) * 86400000).toISOString()}`);
       const rows = await databaseRequest(`scheduled_posts?${query}`) || [];
-      // Clients see their own comments, never the team's internal notes.
+      // Clients see their own comments and team notes marked "Show to client", never the team's internal notes.
       const notes = rows.length ? await listNotes(link.workspace_id, rows.map((row) => row.id), { clientOnly: true }) : [];
+      // Memos from the team: pinned ones at the top, dated ones (and repeats) among the posts on their date.
+      const { cleanMemo, memoOccurrences } = require('../js/client-memos.js');
+      const { zonedParts, clientTimeZone } = require('./_lib/core');
+      const today = zonedParts(new Date(now), clientTimeZone(state, client.id));
+      const dayKey = (parts) => `${parts.year}-${String(parts.month).padStart(2, '0')}-${String(parts.day).padStart(2, '0')}`;
+      const from = dayKey(today), to = new Date(Date.parse(`${from}T00:00:00Z`) + (campaign ? CAMPAIGN_LOOKAHEAD_DAYS : LOOKAHEAD_DAYS) * 86400000).toISOString().slice(0, 10);
+      const memos = (Array.isArray(client.memos) ? client.memos : []).map(cleanMemo).filter(Boolean);
+      const memoList = {
+        pinned: memos.filter((memo) => !memo.date).map(({ id, text }) => ({ id, text })),
+        dated: memos.filter((memo) => memo.date).flatMap((memo) => memoOccurrences(memo, from, to, 40).map((date) => ({ id: memo.id, text: memo.text, date }))).sort((a, b) => a.date.localeCompare(b.date)).slice(0, 100)
+      };
       return send(res, 200, {
         client: { name: client.name, language: ['es', 'fr'].includes(client.language) ? client.language : 'en', initials: client.initials, color: client.brand?.colors?.[0] || client.text || '#5b8db8', logo: /^https:\/\//.test(client.brand?.logo || '') ? client.brand.logo : '' },
         workspace: state.settings?.name || 'SignalDesk',
         expiresAt: link.expires_at,
         campaign,
-        posts: rows.map((row) => publicPost(row, notes))
+        posts: rows.map((row) => publicPost(row, notes)),
+        memos: memoList
       });
     }
 
