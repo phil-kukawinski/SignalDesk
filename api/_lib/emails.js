@@ -1,5 +1,6 @@
-const { databaseRequest, httpError } = require('./core');
-const { cleanDoc, PLATFORMS } = require('../../js/email-render.js');
+const crypto = require('node:crypto');
+const { databaseRequest, httpError, encryptSecret, decryptSecret, clientTimeZone } = require('./core');
+const { cleanDoc, renderEmail: renderCampaign, PLATFORMS } = require('../../js/email-render.js');
 
 // Email campaigns: designed in SignalDesk, approved on the client's review link, then exported to the
 // client's own sending platform. SignalDesk doesn't send them, and keeps no contact lists.
@@ -65,6 +66,9 @@ async function setEmailStatus({ workspaceId, id, status, admin }) {
   const patch = { updated_at: new Date().toISOString(), status };
   if (status === 'review') {
     if (!row.scheduled_for) throw httpError(400, 'Choose a date first, so the client sees when it goes out.');
+    const ahead = Date.parse(row.scheduled_for) - Date.now();
+    if (ahead < 0) throw httpError(400, 'That date has passed. Choose a new one first.');
+    if (ahead > 60 * 86400000) throw httpError(400, 'The client’s review page shows the next 60 days. Choose an earlier date, or send this closer to it.');
     if (!row.subject) throw httpError(400, 'Add a subject line first.');
     if (row.status === 'done') throw httpError(409, 'This email is already marked as scheduled.');
     patch.client_status = null;
@@ -75,6 +79,64 @@ async function setEmailStatus({ workspaceId, id, status, admin }) {
   const rows = await databaseRequest(`emails?workspace_id=eq.${workspaceId}&id=eq.${id}&updated_at=eq.${encodeURIComponent(row.updated_at)}`, { method: 'PATCH', headers: { prefer: 'return=representation' }, body: JSON.stringify(patch) });
   if (!rows?.length) throw httpError(409, 'This email just changed. Reload it and try again.');
   return publicEmail(rows[0]);
+}
+
+// The client's review page address, for the email that asks for their OK: their newest working link, or a new
+// 30-day one when they have none.
+async function reviewUrl({ workspaceId, clientId, userId, encryptionKey }) {
+  const { appUrl } = require('./notify');
+  const base = String(appUrl() || '').replace(/\/+$/, '');
+  if (!base) throw httpError(503, 'SignalDesk’s web address isn’t set up, so the link can’t be made.');
+  const links = await databaseRequest(`review_links?workspace_id=eq.${workspaceId}&client_id=eq.${encodeURIComponent(clientId)}&revoked_at=is.null&expires_at=gt.${new Date().toISOString()}&token_ciphertext=not.is.null&select=label,token_ciphertext&order=created_at.desc&limit=20`) || [];
+  for (const link of links) {
+    if (String(link.label || '').startsWith('Campaign:')) continue;
+    try { return { url: `${base}/review.html#t=${decryptSecret(link.token_ciphertext, encryptionKey)}`, created: false }; } catch { /* try the next one */ }
+  }
+  const token = crypto.randomBytes(32).toString('base64url');
+  await databaseRequest('review_links', { method: 'POST', headers: { prefer: 'return=minimal' }, body: JSON.stringify({ workspace_id: workspaceId, client_id: clientId, token_hash: crypto.createHash('sha256').update(token).digest('hex'), token_ciphertext: encryptSecret(token, encryptionKey), label: 'Email approvals', created_by: userId, expires_at: new Date(Date.now() + 30 * 86400000).toISOString() }) });
+  return { url: `${base}/review.html#t=${token}`, created: true };
+}
+
+const ASK = {
+  en: { locale: 'en-US', subject: (title) => `For your approval: ${title}`, heading: 'An email is ready for your approval', intro: (team) => `${team} would like your OK before this email goes out.`, when: 'Planned for', subjectLine: 'Subject line', cta: 'Review the email', footer: 'You can approve it or ask for changes on the page. No account needed.' },
+  es: { locale: 'es', subject: (title) => `Para tu aprobación: ${title}`, heading: 'Hay un correo listo para tu aprobación', intro: (team) => `${team} necesita tu visto bueno antes de enviar este correo.`, when: 'Previsto para el', subjectLine: 'Asunto', cta: 'Revisar el correo', footer: 'Puedes aprobarlo o pedir cambios en la página. No necesitas una cuenta.' },
+  fr: { locale: 'fr-CA', subject: (title) => `Pour votre approbation : ${title}`, heading: 'Un courriel attend votre approbation', intro: (team) => `${team} aimerait votre accord avant l’envoi de ce courriel.`, when: 'Prévu pour le', subjectLine: 'Objet', cta: 'Voir le courriel', footer: 'Vous pouvez l’approuver ou demander des modifications sur la page. Aucun compte requis.' }
+};
+
+// Puts an email on the client's review page and, when addresses are given, emails them the link.
+async function askForApproval({ workspaceId, userId, id, to, state, encryptionKey }) {
+  const { sendEmail, renderEmail, emailConfigured, reportEmails } = require('./notify');
+  const addresses = reportEmails(Array.isArray(to) ? to.join(',') : to);
+  if (Array.isArray(to) && to.length && !addresses.length) throw httpError(400, 'Check the email addresses.');
+  if (addresses.length && !emailConfigured()) throw httpError(503, 'SignalDesk’s email isn’t set up, so it can’t send this. Put it on the review link instead.');
+  const email = await setEmailStatus({ workspaceId, id, status: 'review', admin: true });
+  const link = await reviewUrl({ workspaceId, clientId: email.clientId, userId, encryptionKey });
+  const sent = [], failed = [];
+  if (addresses.length) {
+    const allowed = await databaseRequest('rpc/use_daily_allowance', { method: 'POST', body: JSON.stringify({ p_name: `email-approvals:${workspaceId}:${new Date().toISOString().slice(0, 10)}`, p_limit: 50 }) });
+    if (allowed === false) return { email, url: link.url, sent, failed: addresses, limited: true };
+    const client = (state.clients || []).find((item) => item.id === email.clientId) || {}, words = ASK[client.language] || ASK.en, team = state.settings?.name || 'Your social media team';
+    const when = new Date(email.scheduledFor).toLocaleString(words.locale, { weekday: 'long', month: 'long', day: 'numeric', hour: 'numeric', minute: '2-digit', timeZone: clientTimeZone(state, email.clientId) });
+    const content = renderEmail({ eyebrow: team.toUpperCase(), heading: words.heading, intro: words.intro(team), sections: [{ title: email.title, items: [{ title: `${words.subjectLine}: ${email.subject}`, meta: `${words.when} ${when}` }] }], ctaLabel: words.cta, ctaUrl: link.url, footer: words.footer });
+    for (const address of addresses) await sendEmail(address, words.subject(email.subject), content).then((ok) => (ok === false ? failed : sent).push(address)).catch((error) => { console.error('Approval email failed:', error.message); failed.push(address); });
+  }
+  return { email, url: link.url, sent, failed };
+}
+
+// A test to the team's own inboxes: the real design with sample details, from SignalDesk's address.
+async function sendTest({ workspaceId, id, to }) {
+  const { sendEmail, emailConfigured, reportEmails } = require('./notify');
+  const addresses = reportEmails(Array.isArray(to) ? to.join(',') : '').slice(0, 3);
+  if (!addresses.length) throw httpError(400, 'Enter an email address.');
+  if (!emailConfigured()) throw httpError(503, 'SignalDesk’s email isn’t set up, so it can’t send a test.');
+  const row = await getEmail(workspaceId, id);
+  const allowed = await databaseRequest('rpc/use_daily_allowance', { method: 'POST', body: JSON.stringify({ p_name: `email-tests:${workspaceId}:${new Date().toISOString().slice(0, 10)}`, p_limit: 20 }) });
+  if (allowed === false) throw httpError(429, 'That’s 20 tests today. Try again tomorrow.');
+  const subject = `[Test] ${String(row.subject || row.title).replace(/\{\{\s*first_name\s*\}\}/g, 'Alex').replace(/[\r\n]+/g, ' ')}`;
+  const content = { html: renderCampaign(row, 'test'), text: 'This is a test of an email designed in SignalDesk. Open it in an email app that shows HTML to see the design.' };
+  const sent = [], failed = [];
+  for (const address of addresses) await sendEmail(address, subject, content).then((ok) => (ok === false ? failed : sent).push(address)).catch((error) => { console.error('Test email failed:', error.message); failed.push(address); });
+  return { sent, failed };
 }
 
 // Once exported, an email's pictures may be live in people's inboxes, so the row stays (hidden) to keep them.
@@ -112,4 +174,4 @@ async function processEmailReminders({ now = Date.now(), limit = 20 } = {}) {
   return { reminded: rows.length };
 }
 
-module.exports = { listEmails, getEmail, saveEmail, setEmailStatus, deleteEmail, markExported, listEmailNotes, addEmailNote, processEmailReminders, publicEmail };
+module.exports = { listEmails, getEmail, saveEmail, setEmailStatus, askForApproval, sendTest, deleteEmail, markExported, listEmailNotes, addEmailNote, processEmailReminders, publicEmail };

@@ -178,7 +178,8 @@ The brand kit opens after you add a client. You can also open it any time from t
 - **Email** (left menu): design an email from blocks or paste your own HTML.
   1. **New email:** pick a client and a starting point. The logo, colors, fonts, and layout come from the client's brand kit. The footer and platform carry over from their last email. **Look → Match the brand kit** updates an email you already started.
   2. **Design:** it saves as you go. The list beside the preview says what to fix, like a missing mailing address.
-  3. **Send to client for approval:** it shows on their review link beside their posts. Changing an approved email undoes the approval.
+     **Send a test** emails the design to your own inboxes. Unsubscribe only works in a test from the client's platform.
+  3. **Send to client for approval:** emails them a link to their review page, where it shows beside their posts. Or put it there without emailing. If they have no working link, SignalDesk makes a 30-day one. Changing an approved email undoes the approval.
   4. **Export:** copy or download it for Mailchimp, Brevo, Resend, or another platform, with that platform's unsubscribe code. Always send yourself a test and click Unsubscribe first.
   5. **Mark as scheduled** once it's set up there. Admins get a reminder the day before if it isn't.
   - SignalDesk doesn't send these emails or keep contact lists. Emails show on the calendar. Admins only.

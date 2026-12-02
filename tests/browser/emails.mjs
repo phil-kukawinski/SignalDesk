@@ -11,7 +11,7 @@ export default async ({ send, evaluate, wait, log, sampleData }) => {
     serverPosts=[];serverPostsLoadedAt=Date.now();window.__calls=[];window.__row=null;window.__n=0;
     callSocialApi=async body=>{__calls.push(body);if(body.action==='posts')return{posts:[]};if(body.action==='autopilot')return{feeds:[],items:[]};if(body.action==='emails')return{emails:__row?[__row]:[]};if(body.action==='email-notes')return{notes:[]};
       if(body.action==='email-save'){__n+=1;__row={...(__row||{id:'e1',clientId:body.clientId,status:'draft',clientStatus:null}),title:body.title,subject:body.subject,preheader:body.preheader,doc:JSON.parse(JSON.stringify(body.doc)),platform:body.platform,scheduledFor:body.scheduledFor||null,updatedAt:'v'+__n};return{email:{...__row}};}
-      if(body.action==='email-status'){__n+=1;__row={...__row,status:body.status,updatedAt:'v'+__n};return{email:{...__row}};}return{};};
+      if(body.action==='email-test')return{sent:body.to,failed:[]};if(body.action==='email-ask'){__n+=1;__row={...__row,status:'review',updatedAt:'v'+__n};return{email:{...__row},url:'https://x.test/review.html#t=abc',sent:body.to,failed:[]};}if(body.action==='email-status'){__n+=1;__row={...__row,status:body.status,updatedAt:'v'+__n};return{email:{...__row}};}return{};};
   })()`);
   await evaluate(`showView('emails')`); await wait(300);
   if (!/No emails yet/.test(await evaluate(`document.querySelector('#emails-body').textContent`))) fail('the empty page');
@@ -29,8 +29,19 @@ export default async ({ send, evaluate, wait, log, sampleData }) => {
     document.querySelector('[data-block-add="button"]').click();set('#email-blocks [data-block]:last-child [data-eb="label"]','Shop');set('#email-blocks [data-block]:last-child [data-eb="url"]','https://example.com');document.querySelector('#email-blocks [data-block]:last-child [data-block-move="-1"]').click();})()`); await wait(2200);
   const edited = JSON.parse(await evaluate(`JSON.stringify({types:__row.doc.blocks.map(b=>b.type),subject:__row.subject,check:document.querySelector('#email-check').textContent,state:document.querySelector('#email-save-state').textContent})`));
   if (edited.types.join() !== 'header,heading,button,text' || edited.subject !== 'December news' || !/Ready to export/.test(edited.check) || edited.state !== 'Saved') fail('editing: ' + JSON.stringify(edited));
+  await evaluate(`document.querySelector('[data-email-test]').click()`); await wait(300);
+  if (await evaluate(`document.querySelector('#email-test-to').value`) !== 'owner@pkworks.co') fail('a test starts with your address');
+  await evaluate(`document.querySelector('#email-test-form').requestSubmit()`); await wait(300);
+  if (!/Sent to owner@pkworks.co/.test(await evaluate(`document.querySelector('#email-test-message').textContent`))) fail('sends a test');
+  await evaluate(`document.querySelector('[data-email-test-close]').click()`); await wait(100);
   // Send for approval, then the calendar shows it and opens it.
-  await evaluate(`document.querySelector('[data-email-status="review"]').click()`); await wait(400);
+  await evaluate(`clients[0].reports={emails:'dana@client.com'};document.querySelector('[data-email-ask]').click()`); await wait(300);
+  if (await evaluate(`document.querySelector('#email-ask-to').value`) !== 'dana@client.com') fail('the client’s address is filled in');
+  await evaluate(`document.querySelector('#email-ask-to').value='oops';document.querySelector('#email-ask-form').requestSubmit()`); await wait(100);
+  if (!/isn’t an email address/.test(await evaluate(`document.querySelector('#email-ask-message').textContent`))) fail('checks the address');
+  await evaluate(`document.querySelector('#email-ask-to').value='dana@client.com';document.querySelector('#email-ask-form').requestSubmit()`); await wait(300);
+  if (!/Emailed to dana@client.com/.test(await evaluate(`document.querySelector('#email-ask-dialog').textContent`))) fail('says who was emailed');
+  await evaluate(`document.querySelector('[data-email-ask-close]').click()`); await wait(100);
   if (!/Waiting for/.test(await evaluate(`document.querySelector('.email-status-line').textContent`))) fail('sent to the client');
   await evaluate(`document.querySelector('[data-email-back]').click()`); await wait(300);
   await evaluate(`calCursor=new Date(2027,0,7);calView='month';showView('calendar')`); await wait(500);

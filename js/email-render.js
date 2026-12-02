@@ -137,11 +137,11 @@
     const base = PLATFORMS[platform] || PLATFORMS.other;
     return { unsubscribe: base.unsubscribe || doc.unsubscribeCode || '', firstName: base.firstName || '' };
   }
-  // platform 'preview' shows sample values. Anything else gets that platform's own codes.
+  // platform 'preview' shows sample values ('test' does too, for a test sent to someone's inbox). Anything else gets that platform's own codes.
   function renderEmail(email, platform = 'preview') {
-    const doc = cleanDoc(email?.doc), preview = platform === 'preview';
+    const doc = cleanDoc(email?.doc), preview = platform === 'preview' || platform === 'test';
     const codes = preview ? { unsubscribe: '#', firstName: 'Alex' } : codesFor(doc, platform);
-    const base = (html) => (!preview ? html : /<head\b[^>]*>/i.test(html) ? html.replace(/<head\b[^>]*>/i, (tag) => `${tag}<base target="_blank">`) : `<base target="_blank">${html}`);
+    const base = (html) => (platform !== 'preview' ? html : /<head\b[^>]*>/i.test(html) ? html.replace(/<head\b[^>]*>/i, (tag) => `${tag}<base target="_blank">`) : `<base target="_blank">${html}`);
     const fill = (html) => base(html).replace(/\{\{\s*first_name\s*\}\}/g, () => codes.firstName || 'there').replace(/\{\{\s*unsubscribe_url\s*\}\}/g, () => codes.unsubscribe);
     const preheader = text(email?.preheader, 200);
     const hidden = preheader ? `<div style="display:none;max-height:0;overflow:hidden;opacity:0">${esc(preheader)}</div>` : '';

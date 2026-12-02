@@ -154,7 +154,7 @@ const attempts = [
   { action: 'manual-done', jobId: JOB_A, url: 'https://example.com/x' },
   { action: 'job-comments', jobId: JOB_A },
   { action: 'comment-state', jobId: JOB_A, commentId: 'c1', done: true },
-  ...['email-save', 'email-status', 'email-delete', 'email-exported', 'email-notes', 'email-note'].map((action) => ({ action, id: 'a7777777-7777-4777-8777-777777777777', status: 'approved', title: 'planted', body: 'planted' })),
+  ...['email-save', 'email-status', 'email-ask', 'email-test', 'email-delete', 'email-exported', 'email-notes', 'email-note'].map((action) => ({ action, id: 'a7777777-7777-4777-8777-777777777777', status: 'approved', title: 'planted', body: 'planted' })),
   { action: 'emails' },
   { action: 'feed-delete', id: FEED_A },
   { action: 'revoke-review-link', id: LINK_A },

@@ -43,7 +43,7 @@ const CLIENT_ACTIONS = new Set([
 // Actions that go through Ayrshare and need its per-client profile.
 const AYRSHARE_ACTIONS = new Set(['connect', 'analytics', 'comments', 'post-comment', 'messages', 'reply']);
 const WORKSPACE_ACTIONS = new Set([
-  'billing', 'billing-checkout', 'billing-portal', 'storage-files', 'storage-delete', 'emails', 'email-save', 'email-status', 'email-delete', 'email-exported', 'email-notes', 'email-note', 'heard-from', 'report-error', 'connect-credentials', 'client-uploads', 'client-upload-dismiss', 'content-insights', 'compare-periods', 'suggest-reply', 'refresh-post', 'report-summary',
+  'billing', 'billing-checkout', 'billing-portal', 'storage-files', 'storage-delete', 'emails', 'email-save', 'email-status', 'email-ask', 'email-test', 'email-delete', 'email-exported', 'email-notes', 'email-note', 'heard-from', 'report-error', 'connect-credentials', 'client-uploads', 'client-upload-dismiss', 'content-insights', 'compare-periods', 'suggest-reply', 'refresh-post', 'report-summary',
   'members', 'invite', 'update-member', 'remove-member', 'remove-invite',
   'autopilot', 'feed-preview', 'feed-save', 'feed-delete', 'feed-hook', 'autopilot-run', 'ig-browse', 'ig-repost',
   'notification-settings', 'top-posts', 'trends', 'trends-refresh', 'check-links', 'proofread', 'best-times',
@@ -354,6 +354,12 @@ async function handleWorkspaceAction(action, body, { user, membership, encryptio
       return send(res, 200, { email: await emails.saveEmail({ workspaceId, userId: user.id, clientId: body.clientId, body }) });
     }
     if (action === 'email-status') return send(res, 200, { email: await emails.setEmailStatus({ workspaceId, id: body.id, status: body.status, admin: membership.role === 'admin' }) });
+    if (action === 'email-test') return send(res, 200, await emails.sendTest({ workspaceId, id: body.id, to: body.to }));
+    if (action === 'email-ask') {
+      const result = await emails.askForApproval({ workspaceId, userId: user.id, id: body.id, to: body.to, state: await getWorkspaceState(workspaceId), encryptionKey });
+      await recordActivity(workspaceId, membership.name, 'email_sent_for_approval', { clientId: result.email.clientId, label: result.email.title, email: result.sent.join(', ') });
+      return send(res, 200, result);
+    }
     if (action === 'email-delete') {
       const row = await emails.deleteEmail(workspaceId, body.id);
       await recordActivity(workspaceId, membership.name, 'email_deleted', { clientId: row.client_id, label: row.title });
