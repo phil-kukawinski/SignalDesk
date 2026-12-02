@@ -16,6 +16,8 @@ const PLANS = {
 // image descriptions, Fill from website, reply suggestions).
 const CREDIT_COSTS = { 'trends-refresh': 10, 'trends-quick': 4, 'campaign-plan': 2, 'campaign-post': 1, 'draft-captions': 1, 'refresh-post': 1, 'report-summary': 1 };
 const CREDIT_PACKS = { 'credits-small': { credits: 60, env: 'STRIPE_PRICE_CREDITS_SMALL' }, 'credits-large': { credits: 200, env: 'STRIPE_PRICE_CREDITS_LARGE' } };
+// Extra storage is a quantity add-on on the subscription: each one adds 25 GB ($5 a month).
+const STORAGE_STEP_GB = 25;
 const PLAN_PRICES = { pro: { month: 'STRIPE_PRICE_PRO_MONTHLY', year: 'STRIPE_PRICE_PRO_YEARLY' }, business: { month: 'STRIPE_PRICE_BUSINESS_MONTHLY', year: 'STRIPE_PRICE_BUSINESS_YEARLY' } };
 
 let switchCache = { at: 0, on: false };
@@ -27,17 +29,25 @@ async function billingEnabled() {
 }
 
 async function workspacePlan(workspaceId) {
-  const [row] = await databaseRequest(`workspaces?id=eq.${workspaceId}&select=plan,plan_status,current_period_end,trial_ends_at,extra_clients,stripe_customer_id,stripe_subscription_id`).catch(() => []) || [];
+  const [row] = await databaseRequest(`workspaces?id=eq.${workspaceId}&select=plan,plan_status,current_period_end,trial_ends_at,extra_clients,extra_storage_gb,stripe_customer_id,stripe_subscription_id`).catch(() => []) || [];
   return row || { plan: 'beta' };
 }
 
-// The plan a workspace is using right now: a trial counts as Pro until it ends; a lapsed paid plan is Free.
+// The plan a workspace is using right now: a trial counts as Pro until it ends, then Free unless it was paid; a lapsed
+// paid plan is Free. Bought storage adds to any plan's storage. Matches workspace_plan_now() in the database.
 function activePlan(row, now = Date.now()) {
   if (!row || row.plan === 'beta') return null;
-  if (row.plan_status === 'trialing' && row.trial_ends_at && Date.parse(row.trial_ends_at) > now) return PLANS.pro;
-  if ((row.plan === 'pro' || row.plan === 'business') && ['canceled', 'unpaid', 'incomplete_expired'].includes(row.plan_status)) return PLANS.free;
-  const plan = PLANS[row.plan] || PLANS.free;
-  return row.plan === 'business' ? { ...plan, clients: plan.clients + Math.max(0, row.extra_clients || 0) } : plan;
+  let plan;
+  // SignalDesk's own trial (no Stripe subscription) ends on trial_ends_at; one paid through Stripe follows Stripe.
+  if (row.plan_status === 'trialing' && !row.stripe_subscription_id) plan = row.trial_ends_at && Date.parse(row.trial_ends_at) > now ? PLANS.pro : PLANS.free;
+  else if ((row.plan === 'pro' || row.plan === 'business') && ['canceled', 'unpaid', 'incomplete_expired'].includes(row.plan_status)) plan = PLANS.free;
+  else plan = PLANS[row.plan] || PLANS.free;
+  const extraStorage = Math.max(0, row.extra_storage_gb || 0) * GB;
+  return {
+    ...plan,
+    ...(plan.plan === 'business' ? { clients: plan.clients + Math.max(0, row.extra_clients || 0) } : {}),
+    ...(plan.storageBytes !== null && extraStorage ? { storageBytes: plan.storageBytes + extraStorage } : {})
+  };
 }
 
 async function creditBalance(workspaceId) {
@@ -106,11 +116,35 @@ async function ensureCustomer(workspaceId, email) {
   return customer.id;
 }
 
+// A workspace with a subscription already changes that one instead of starting a second: a new plan
+// replaces the old plan's line, and more storage adds one 25 GB step. Stripe prorates the difference.
+async function changeSubscription(subscriptionId, { price, storage = false }) {
+  const subscription = await stripe(`subscriptions/${subscriptionId}`);
+  const items = subscription.items?.data || [];
+  const changes = {};
+  if (storage) {
+    const current = items.find((line) => line.price?.id === price);
+    changes[0] = current ? { id: current.id, quantity: (current.quantity || 0) + 1 } : { price, quantity: 1 };
+  } else {
+    const current = items.find((line) => planFromPrice(line.price?.id));
+    if (current?.price?.id === price) throw httpError(400, 'The workspace is already on that plan.');
+    if (current) changes[0] = { id: current.id, deleted: 'true' };
+    changes[current ? 1 : 0] = { price, quantity: 1 };
+  }
+  await stripe(`subscriptions/${subscriptionId}`, { items: changes, proration_behavior: 'create_prorations' });
+}
+
 async function checkoutSession({ workspaceId, email, item, interval = 'month', returnUrl }) {
   if (!await billingEnabled()) throw httpError(409, 'Billing isn’t turned on yet.');
-  const pack = CREDIT_PACKS[item], planPrices = PLAN_PRICES[item];
-  const price = pack ? process.env[pack.env] : planPrices ? process.env[planPrices[interval === 'year' ? 'year' : 'month']] : null;
+  const pack = CREDIT_PACKS[item], planPrices = PLAN_PRICES[item], storage = item === 'storage';
+  const price = pack ? process.env[pack.env] : storage ? process.env.STRIPE_PRICE_STORAGE : planPrices ? process.env[planPrices[interval === 'year' ? 'year' : 'month']] : null;
   if (!price) throw httpError(400, 'That plan or pack isn’t available.');
+  const row = await workspacePlan(workspaceId);
+  if (storage && row.plan_status === 'trialing') throw httpError(400, 'The Pro trial includes 10 GB. Choose Pro or Business first, then add storage to it.');
+  if (!pack && row.stripe_subscription_id && !['canceled', 'incomplete_expired'].includes(row.plan_status)) {
+    await changeSubscription(row.stripe_subscription_id, { price, storage });
+    return { changed: true, message: storage ? `Added ${STORAGE_STEP_GB} GB of storage. It shows here in a moment.` : 'Plan changed. It shows here in a moment.' };
+  }
   const customer = await ensureCustomer(workspaceId, email);
   const session = await stripe('checkout/sessions', {
     mode: pack ? 'payment' : 'subscription', customer, client_reference_id: workspaceId, allow_promotion_codes: 'true',
@@ -119,7 +153,7 @@ async function checkoutSession({ workspaceId, email, item, interval = 'month', r
     metadata: { workspace_id: workspaceId, item, product: 'signaldesk' },
     ...(pack ? { payment_intent_data: { metadata: { workspace_id: workspaceId, item } } } : { subscription_data: { metadata: { workspace_id: workspaceId, item, product: 'signaldesk' } } })
   });
-  return session.url;
+  return { url: session.url };
 }
 
 async function portalSession({ workspaceId, returnUrl }) {
@@ -156,15 +190,17 @@ async function handleStripeEvent(event) {
     if (!workspaceId) return { ignored: 'no workspace' };
     const items = object.items?.data || [];
     const plan = items.map((item) => planFromPrice(item.price?.id)).find(Boolean);
-    const extra = items.filter((item) => item.price?.id && item.price.id === process.env.STRIPE_PRICE_EXTRA_CLIENT).reduce((sum, item) => sum + (item.quantity || 0), 0);
+    const quantityOf = (env) => items.filter((item) => item.price?.id && item.price.id === process.env[env]).reduce((sum, item) => sum + (item.quantity || 0), 0);
+    const extra = quantityOf('STRIPE_PRICE_EXTRA_CLIENT'), extraStorage = quantityOf('STRIPE_PRICE_STORAGE') * STORAGE_STEP_GB;
     const ended = event.type === 'customer.subscription.deleted';
     await databaseRequest(`workspaces?id=eq.${workspaceId}`, { method: 'PATCH', headers: { prefer: 'return=minimal' }, body: JSON.stringify({
-      ...(plan && !ended ? { plan } : {}), ...(ended ? { plan: 'free' } : {}), plan_status: ended ? 'canceled' : object.status,
-      current_period_end: object.current_period_end ? new Date(object.current_period_end * 1000).toISOString() : null, stripe_subscription_id: ended ? null : object.id, extra_clients: ended ? 0 : extra
+      // A subscription with no plan line (only extra storage) is the Free plan plus that storage.
+      plan: ended ? 'free' : plan || 'free', plan_status: ended ? 'canceled' : object.status,
+      current_period_end: object.current_period_end ? new Date(object.current_period_end * 1000).toISOString() : null, stripe_subscription_id: ended ? null : object.id, extra_clients: ended ? 0 : extra, extra_storage_gb: ended ? 0 : extraStorage
     }) });
     return { plan: ended ? 'free' : plan, status: object.status };
   }
   return { ignored: event.type };
 }
 
-module.exports = { PLANS, CREDIT_COSTS, CREDIT_PACKS, billingEnabled, workspacePlan, activePlan, creditBalance, withCredits, grantMonthlyCredits, checkoutSession, portalSession, verifyStripeSignature, handleStripeEvent, form, resetBillingCache: () => { switchCache = { at: 0, on: false }; } };
+module.exports = { PLANS, GB, STORAGE_STEP_GB, CREDIT_COSTS, CREDIT_PACKS, billingEnabled, workspacePlan, activePlan, creditBalance, withCredits, grantMonthlyCredits, checkoutSession, portalSession, verifyStripeSignature, handleStripeEvent, form, resetBillingCache: () => { switchCache = { at: 0, on: false }; } };

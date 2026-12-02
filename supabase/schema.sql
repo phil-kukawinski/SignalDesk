@@ -1467,3 +1467,97 @@ create table if not exists public.message_states (
 alter table public.message_states enable row level security;
 revoke all on public.message_states from anon, authenticated;
 grant all on public.message_states to service_role;
+
+-- December 2026: storage limits (docs/pricing-plan.md, step 3). Nothing changes while billing is off.
+-- The plan a workspace is using right now, matching activePlan() in api/_lib/billing.js: 'beta' while
+-- billing is off, Pro during a trial, Free once a trial or a paid plan has ended.
+alter table public.workspaces add column if not exists extra_storage_gb integer not null default 0;
+create or replace function public.workspace_plan_now(p_workspace uuid)
+returns text
+language sql stable security definer set search_path = public
+as $$
+  select case when coalesce((select value #>> '{}' from public.app_settings where key = 'billing_enabled'), 'false') <> 'true' then 'beta'
+    else coalesce((select case
+      when w.plan_status = 'trialing' and w.stripe_subscription_id is null and w.trial_ends_at > now() then 'pro'
+      when w.plan_status = 'trialing' and w.stripe_subscription_id is null then 'free'
+      when w.plan in ('pro', 'business') and w.plan_status in ('canceled', 'unpaid', 'incomplete_expired') then 'free'
+      else w.plan end from public.workspaces w where w.id = p_workspace), 'beta') end
+$$;
+revoke all on function public.workspace_plan_now(uuid) from public, anon;
+
+create or replace function public.workspace_client_limit(p_workspace uuid)
+returns integer
+language sql stable security definer set search_path = public
+as $$
+  select case public.workspace_plan_now(p_workspace) when 'free' then 2 when 'pro' then 5
+    when 'business' then 15 + coalesce((select greatest(extra_clients, 0) from public.workspaces where id = p_workspace), 0)
+    when 'internal' then 1000 else 50 end
+$$;
+
+-- Bytes a workspace may store; null means no limit (the beta, and internal workspaces). Extra storage
+-- is bought in 25 GB steps and recorded in extra_storage_gb by the Stripe webhook.
+create or replace function public.workspace_storage_limit(p_workspace uuid)
+returns bigint
+language sql stable security definer set search_path = public
+as $$
+  select (case public.workspace_plan_now(p_workspace) when 'free' then 2::bigint when 'pro' then 10::bigint when 'business' then 50::bigint else null end
+    + coalesce((select greatest(extra_storage_gb, 0)::bigint from public.workspaces where id = p_workspace), 0)) * 1073741824
+$$;
+revoke all on function public.workspace_storage_limit(uuid) from public, anon;
+
+-- Bytes a workspace stores right now, read from Storage itself (media_files lags by up to a day):
+-- every member's folder plus the folder clients upload to. Profile photos don't count.
+create or replace function public.workspace_storage_used(p_workspace uuid)
+returns bigint
+language sql stable security definer set search_path = public
+as $$
+  select coalesce(sum(coalesce((o.metadata ->> 'size')::bigint, 0)), 0)::bigint
+  from storage.objects o
+  where o.bucket_id = 'social-media'
+    and split_part(o.name, '/', 1) in (select m.user_id::text from public.workspace_members m where m.workspace_id = p_workspace union all select 'c-' || p_workspace::text)
+    and split_part(o.name, '/', 2) not like 'avatar-%'
+$$;
+revoke all on function public.workspace_storage_used(uuid) from public, anon, authenticated;
+grant execute on function public.workspace_storage_used(uuid) to service_role;
+
+-- A workspace's files, largest first, for Settings → Plan & usage → Free up space. Server only.
+create or replace function public.workspace_storage_files(p_workspace uuid, p_limit integer default 300)
+returns table (path text, size_bytes bigint, created_at timestamptz)
+language sql stable security definer set search_path = public
+as $$
+  select o.name, coalesce((o.metadata ->> 'size')::bigint, 0), o.created_at
+  from storage.objects o
+  where o.bucket_id = 'social-media'
+    and split_part(o.name, '/', 1) in (select m.user_id::text from public.workspace_members m where m.workspace_id = p_workspace union all select 'c-' || p_workspace::text)
+    and split_part(o.name, '/', 2) not like 'avatar-%'
+  order by 2 desc, 1
+  limit greatest(1, least(coalesce(p_limit, 300), 1000))
+$$;
+revoke all on function public.workspace_storage_files(uuid, integer) from public, anon, authenticated;
+grant execute on function public.workspace_storage_files(uuid, integer) to service_role;
+
+-- Whether the signed-in person may upload a file now: profile photos always; anything else while
+-- their workspace is under its storage limit. A file's size isn't known yet when this runs, so the
+-- last file may go slightly over. Reaching the limit never touches files already stored.
+create or replace function public.storage_upload_allowed(p_name text)
+returns boolean
+language sql stable security definer set search_path = public
+as $$
+  select split_part(p_name, '/', 2) like 'avatar-%' or not exists (
+    select 1 from public.workspace_members m
+    where m.user_id = auth.uid()
+      and public.workspace_storage_limit(m.workspace_id) is not null
+      and public.workspace_storage_used(m.workspace_id) >= public.workspace_storage_limit(m.workspace_id))
+$$;
+revoke all on function public.storage_upload_allowed(text) from public, anon;
+grant execute on function public.storage_upload_allowed(text) to authenticated;
+
+drop policy if exists "Users can upload their social media" on storage.objects;
+create policy "Users can upload their social media"
+  on storage.objects for insert
+  to authenticated
+  with check (
+    bucket_id = 'social-media'
+    and (storage.foldername(name))[1] = auth.uid()::text
+    and public.storage_upload_allowed(name)
+  );

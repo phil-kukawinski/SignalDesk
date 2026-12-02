@@ -41,9 +41,11 @@ async function suggestReplies({ client, post, comment, author, network }) {
 
 // For client reports: what stood out and one or two things to try, from the numbers the report has.
 async function reportSummary({ client, periodLabel, totals, previous, top, byNetwork, highlights }) {
+  // Clients whose brand kit sets Spanish for client pages get the paragraph in Spanish (tú, neutral Latin American).
+  const language = client?.language === 'es' ? 'Spanish (neutral Latin American, addressing the client as tú)' : 'English';
   const parsed = await structured({
     model: WRITING_MODEL, maxTokens: 900,
-    system: `You write the "What worked" paragraph of a monthly social media report that a small agency sends to its client. Plain, friendly, confident English for a business owner, not a marketer. 3 to 5 sentences: what did best and why it likely worked, one honest note on what was weaker, and one or two concrete things to try next month. Only use the numbers given; don't invent any. No jargon like "leverage" or "synergy". No headings or bullet points.`,
+    system: `You write the "What worked" paragraph of a monthly social media report that a small agency sends to its client. Write it in ${language}: plain, friendly, and confident, for a business owner, not a marketer. 3 to 5 sentences: what did best and why it likely worked, one honest note on what was weaker, and one or two concrete things to try next month. Only use the numbers given; don't invent any. No jargon like "leverage" or "synergy". No headings or bullet points.`,
     prompt: `Client: ${client.name}\n${brandNotes(client)}\nPeriod: ${periodLabel}\nTotals: ${JSON.stringify(totals)}\nPrevious period: ${JSON.stringify(previous || null)}\nBy network: ${JSON.stringify(byNetwork)}\nTop posts: ${JSON.stringify(top)}\nHighlights already in the report: ${JSON.stringify(highlights || [])}`,
     schema: { type: 'object', additionalProperties: false, required: ['summary'], properties: { summary: { type: 'string' } } }
   });

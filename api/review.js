@@ -137,6 +137,9 @@ module.exports = async function handler(req, res) {
       const files = Array.isArray(body.files) ? body.files.slice(0, UPLOAD_MAX_FILES + 1) : [];
       if (!files.length || files.length > UPLOAD_MAX_FILES) return send(res, 400, { error: `Send 1 to ${UPLOAD_MAX_FILES} files at a time.` });
       const note = typeof body.note === 'string' ? body.note.trim().slice(0, 500) : '';
+      // The team's storage limit (docs/pricing-plan.md, step 3). No limit during the beta.
+      const storage = await require('./_lib/media').workspaceStorage(link.workspace_id).catch(() => null);
+      if (storage?.limit && storage.used >= storage.limit) return send(res, 409, { error: 'The team’s storage is full right now, so files can’t be sent. Let them know, or try again later.' });
       const day = new Date().toISOString().slice(0, 10), slots = [];
       for (const file of files) {
         const type = String(file?.type || ''), size = Number(file?.size) || 0, fileName = String(file?.name || 'file').replace(/[\u0000-\u001f/\\]/g, '').slice(0, 120) || 'file';

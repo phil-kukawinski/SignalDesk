@@ -1,5 +1,6 @@
 [
   "js/icons.js",
+  "js/report-words.js",
   "js/base.js",
   "js/observances.js",
   "js/ui.js",

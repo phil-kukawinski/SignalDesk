@@ -4,7 +4,7 @@ const ROOT = require('node:path').resolve(__dirname, '../..');
 const assert = require('node:assert');
 const fs = require('node:fs');
 const vm = require('node:vm');
-const sandbox = { Blob, console, clientBrand: (client) => client.brand || {}, networkColor: () => '#2563eb', platformLabel: (p) => ({ instagram: 'Instagram', facebook: 'Facebook' }[p] || p) };
+const sandbox = { Blob, console, reportWords: require(ROOT + '/js/report-words.js').reportWords, clientBrand: (client) => client.brand || {}, networkColor: () => '#2563eb', platformLabel: (p) => ({ instagram: 'Instagram', facebook: 'Facebook' }[p] || p) };
 vm.createContext(sandbox);
 vm.runInContext(fs.readFileSync(ROOT + '/js/pdf.js', 'utf8') + ';this.reportPdfBlob=reportPdfBlob;this.pdfWrap=pdfWrap;this.pdfString=pdfString;', sandbox);
 (async () => {

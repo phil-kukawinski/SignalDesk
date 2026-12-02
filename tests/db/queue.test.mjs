@@ -14,7 +14,7 @@ create schema auth; create schema storage;
 create table auth.users (id uuid primary key, email text, email_confirmed_at timestamptz, raw_user_meta_data jsonb default '{}');
 create function auth.uid() returns uuid language sql stable as $$ select nullif(current_setting('request.jwt.claim.sub', true), '')::uuid $$;
 create table storage.buckets (id text primary key, name text, public boolean, file_size_limit bigint, allowed_mime_types text[]);
-create table storage.objects (bucket_id text, name text);
+create table storage.objects (bucket_id text, name text, metadata jsonb, created_at timestamptz default now());
 create function storage.foldername(name text) returns text[] language sql as $$ select (string_to_array(name, '/'))[1:array_length(string_to_array(name, '/'),1)-1] $$;
 `);
 await db.exec(fs.readFileSync(`${ROOT}/supabase/schema.sql`, 'utf8'));
@@ -654,6 +654,43 @@ assert.equal((await q(`select options->>'pillar' p from scheduled_posts where id
   assert.equal(r.payload.plan, 'free');
   assert.deepEqual(r.payload.credits, { monthly: 0, promotional: 5, purchased: 0 });
   assert.equal(r.payload.limits.clients, 2);
+
+  // Storage limits: Free is 2 GB, counted live from Storage (members' folders and the client folder, not profile photos).
+  const GB = 1073741824;
+  assert.equal(Number((await q(`select public.workspace_storage_limit('${WS}') n`))[0].n), 2 * GB);
+  await db.exec(`insert into storage.objects (bucket_id, name, metadata) values
+    ('social-media', '${ADMIN}/big.mp4', '{"size": 1500000000}'), ('social-media', '${USER}/photo.jpg', '{"size": 300000000}'),
+    ('social-media', 'c-${WS}/sent.jpg', '{"size": 100000000}'), ('social-media', '${ADMIN}/avatar-me.jpg', '{"size": 900000000}'),
+    ('social-media', 'cccccccc-0000-0000-0000-000000000003/other.jpg', '{"size": 900000000}')`);
+  assert.equal(Number((await q(`select public.workspace_storage_used('${WS}') n`))[0].n), 1900000000, 'profile photos and other workspaces don’t count');
+  const allowed = async (name) => { await db.exec(`select set_config('request.jwt.claim.sub', '${ADMIN}', false)`); const ok = (await q(`select public.storage_upload_allowed('${name}') ok`))[0].ok; await db.exec(`select set_config('request.jwt.claim.sub', '', false)`); return ok; };
+  assert.equal(await allowed(`${ADMIN}/next.jpg`), true, 'under the limit');
+  await db.exec(`update storage.objects set metadata = '{"size": 2000000000}' where name = '${ADMIN}/big.mp4'`);
+  assert.equal(await allowed(`${ADMIN}/next.jpg`), false, 'full: uploads stop');
+  assert.equal(await allowed(`${ADMIN}/avatar-new.jpg`), true, 'profile photos are always allowed');
+  r = await call({ action: 'billing' });
+  assert.equal(r.payload.usage.storageBytes, 2400000000);
+  assert.equal(r.payload.limits.storageBytes, 2 * GB);
+  // Free up space: largest first; files a draft or the Content Library uses are kept.
+  await db.exec(`update workspace_state set state = jsonb_set(state, '{library}', '[{"url":"https://sb.test/storage/v1/object/public/social-media/${USER}/photo.jpg"}]') where workspace_id = '${WS}'`);
+  r = await call({ action: 'storage-files' });
+  assert.equal(r.status, 200, JSON.stringify(r.payload));
+  assert.deepEqual(r.payload.files.map((file) => [file.path.split('/').pop(), file.kept]), [['big.mp4', false], ['photo.jpg', true], ['sent.jpg', false]]);
+  assert.deepEqual(r.payload.files[1].uses, ['Content Library']);
+  assert.equal((await call({ action: 'storage-files' }, 'user')).status, 403, 'admins only');
+  const deletes = [];
+  networkHandler = (request) => { if (request.method === 'DELETE' && request.url === 'https://sb.test/storage/v1/object/social-media') { deletes.push(JSON.parse(request.body).prefixes); return reply([]); } throw new Error('unexpected ' + request.url); };
+  r = await call({ action: 'storage-delete', paths: [`${ADMIN}/big.mp4`, `${USER}/photo.jpg`, 'cccccccc-0000-0000-0000-000000000003/other.jpg'] });
+  assert.equal(r.status, 200, JSON.stringify(r.payload));
+  assert.deepEqual([r.payload.deleted, r.payload.kept], [1, 2]);
+  assert.deepEqual(deletes, [[`${ADMIN}/big.mp4`]], 'only the unused file in this workspace is deleted');
+  await db.exec(`delete from storage.objects; update workspace_state set state = state - 'library' where workspace_id = '${WS}'`);
+  // An unpaid trial that ended is Free; one paid through Stripe follows Stripe.
+  await db.exec(`update workspaces set plan = 'pro', plan_status = 'trialing', trial_ends_at = now() - interval '1 day' where id = '${WS}'`);
+  assert.equal((await q(`select public.workspace_client_limit('${WS}') n`))[0].n, 2);
+  await db.exec(`update workspaces set stripe_subscription_id = 'sub_x' where id = '${WS}'`);
+  assert.equal((await q(`select public.workspace_client_limit('${WS}') n`))[0].n, 5);
+  await db.exec(`update workspaces set plan = 'free', plan_status = null, trial_ends_at = null, stripe_subscription_id = null where id = '${WS}'`);
 
   // Stripe events: a credit pack purchase, then a subscription to Pro (and a duplicate delivery).
   process.env.STRIPE_PRICE_PRO_MONTHLY = 'price_pro';

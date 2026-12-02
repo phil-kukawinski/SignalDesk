@@ -43,7 +43,7 @@ const CLIENT_ACTIONS = new Set([
 // Actions that go through Ayrshare and need its per-client profile.
 const AYRSHARE_ACTIONS = new Set(['connect', 'analytics', 'comments', 'post-comment', 'messages', 'reply']);
 const WORKSPACE_ACTIONS = new Set([
-  'billing', 'billing-checkout', 'billing-portal', 'heard-from', 'report-error', 'connect-credentials', 'client-uploads', 'client-upload-dismiss', 'content-insights', 'compare-periods', 'suggest-reply', 'refresh-post', 'report-summary',
+  'billing', 'billing-checkout', 'billing-portal', 'storage-files', 'storage-delete', 'heard-from', 'report-error', 'connect-credentials', 'client-uploads', 'client-upload-dismiss', 'content-insights', 'compare-periods', 'suggest-reply', 'refresh-post', 'report-summary',
   'members', 'invite', 'update-member', 'remove-member', 'remove-invite',
   'autopilot', 'feed-preview', 'feed-save', 'feed-delete', 'feed-hook', 'autopilot-run', 'ig-browse', 'ig-repost',
   'notification-settings', 'top-posts', 'trends', 'trends-refresh', 'check-links', 'proofread', 'best-times',
@@ -329,7 +329,7 @@ async function handleWorkspaceAction(action, body, { user, membership, encryptio
     const workspaceId = membership.workspace_id, enabled = await billing.billingEnabled();
     const [row, allowances, credits, storage, postsToday, postsMonth, aiToday] = await Promise.all([
       billing.workspacePlan(workspaceId), workspaceAllowances(workspaceId), enabled ? billing.creditBalance(workspaceId) : null,
-      databaseRequest(`media_files?workspace_id=eq.${workspaceId}&select=size_bytes&limit=20000`).catch(() => []),
+      require('./_lib/media').workspaceStorage(workspaceId).catch(() => null),
       databaseRequest(`scheduled_posts?workspace_id=eq.${workspaceId}&created_at=gte.${new Date(Date.now() - 86400000).toISOString()}&select=id&limit=1000`).catch(() => []),
       databaseRequest(`scheduled_posts?workspace_id=eq.${workspaceId}&created_at=gte.${new Date(Date.UTC(new Date().getUTCFullYear(), new Date().getUTCMonth(), 1)).toISOString()}&select=id&limit=5000`).catch(() => []),
       databaseRequest(`worker_runs?name=eq.${encodeURIComponent(`ai-usage:${workspaceId}:${new Date().toISOString().slice(0, 10)}`)}&select=last_result`).catch(() => [])
@@ -339,8 +339,18 @@ async function handleWorkspaceAction(action, body, { user, membership, encryptio
       hasBillingAccount: Boolean(row.stripe_customer_id), credits,
       prices: { pro: Boolean(process.env.STRIPE_PRICE_PRO_MONTHLY), business: Boolean(process.env.STRIPE_PRICE_BUSINESS_MONTHLY), yearly: Boolean(process.env.STRIPE_PRICE_PRO_YEARLY), creditsSmall: Boolean(process.env.STRIPE_PRICE_CREDITS_SMALL), creditsLarge: Boolean(process.env.STRIPE_PRICE_CREDITS_LARGE) },
       limits: { clients: allowances.clients, teamMembers: allowances.teamMembers, storageBytes: allowances.storageBytes, postsPerDay: allowances.postsPerDay, aiPerDay: allowances.aiPerDay, monthlyCredits: allowances.monthlyCredits || null },
-      usage: { storageBytes: (storage || []).reduce((sum, file) => sum + (Number(file.size_bytes) || 0), 0), postsToday: (postsToday || []).length, postsThisMonth: (postsMonth || []).length, aiToday: Number(aiToday?.[0]?.last_result?.count) || 0 }
+      storageStep: enabled && process.env.STRIPE_PRICE_STORAGE ? require('./_lib/billing').STORAGE_STEP_GB : null,
+      usage: { storageBytes: storage?.used || 0, postsToday: (postsToday || []).length, postsThisMonth: (postsMonth || []).length, aiToday: Number(aiToday?.[0]?.last_result?.count) || 0 }
     });
+  }
+  // Settings → Plan & usage → Free up space: files largest first, what uses each, and deleting the unprotected ones.
+  if (action === 'storage-files' || action === 'storage-delete') {
+    if (membership.role !== 'admin') return send(res, 403, { error: 'Only workspace admins can free up space.' });
+    const media = require('./_lib/media');
+    if (action === 'storage-files') return send(res, 200, await media.storageFiles(membership.workspace_id));
+    const result = await media.deleteStorageFiles(membership.workspace_id, body.paths);
+    if (result.deleted) await recordActivity(membership.workspace_id, membership.name, 'files_deleted', { label: `${result.deleted} file${result.deleted === 1 ? '' : 's'}` });
+    return send(res, 200, { ...result, ...await media.workspaceStorage(membership.workspace_id) });
   }
   if (action === 'billing-checkout' || action === 'billing-portal') {
     if (membership.role !== 'admin') return send(res, 403, { error: 'Only workspace admins can change the plan.' });
@@ -348,7 +358,7 @@ async function handleWorkspaceAction(action, body, { user, membership, encryptio
     const returnUrl = (origin || process.env.APP_URL || '').replace(/\/+$/, '');
     if (!/^https:\/\//.test(returnUrl)) return send(res, 400, { error: 'Open SignalDesk from its web address to change the plan.' });
     if (action === 'billing-portal') return send(res, 200, { url: await billing.portalSession({ workspaceId: membership.workspace_id, returnUrl }) });
-    return send(res, 200, { url: await billing.checkoutSession({ workspaceId: membership.workspace_id, email: membership.email || user.email, item: String(body.item || ''), interval: body.interval === 'year' ? 'year' : 'month', returnUrl }) });
+    return send(res, 200, await billing.checkoutSession({ workspaceId: membership.workspace_id, email: membership.email || user.email, item: String(body.item || ''), interval: body.interval === 'year' ? 'year' : 'month', returnUrl }));
   }
   // "How did you hear about SignalDesk?" Asked once on the getting-started list; admins only.
   if (action === 'heard-from') {
@@ -1051,7 +1061,7 @@ async function handleWorkspaceAction(action, body, { user, membership, encryptio
       if (campaign) { previous.rows = previous.rows.filter((row) => row.campaign === campaign); previous.totals = reportTotals(previous.rows); previous.postCount = new Set(previous.rows.map((row) => row.providerPostId)).size; }
     } catch (error) { console.error('Previous period unavailable:', error.message); }
     const state = await getWorkspaceState(workspaceId);
-    const highlights = reportHighlights(report, previous, { timeZone: WORKSPACE_TIMEZONES[state.settings?.timezone] || 'America/New_York' });
+    const highlights = reportHighlights(report, previous, { timeZone: WORKSPACE_TIMEZONES[state.settings?.timezone] || 'America/New_York', language: client?.language });
     return send(res, 200, { report, campaign, scheduled: posts.filter((post) => ['scheduled', 'pending_approval'].includes(post.status)).length, previous: previous ? { totals: previous.totals, postCount: previous.postCount } : null, highlights });
   }
 
@@ -1304,6 +1314,11 @@ module.exports = async function handler(req, res) {
   if (missing.length) return send(res, 503, { error: 'Social integrations are not configured.', missing });
 
   try {
+    // Speed: the workspace lookup starts alongside the sign-in check, using the user id the token
+    // claims. It is only used once Supabase has confirmed the token belongs to that same user.
+    let claimed = '';
+    try { claimed = JSON.parse(Buffer.from(String(getBearerToken(req)).split('.')[1], 'base64url').toString('utf8')).sub || ''; } catch { /* checked below */ }
+    const early = /^[0-9a-f-]{36}$/i.test(claimed) && !ACCOUNT_ACTIONS.has(action) ? getMembership(claimed).catch(() => undefined) : null;
     const user = await getUser(req);
     if (!user?.id) return send(res, 401, { error: 'Sign in to continue.' });
     // Account actions work even before someone has a workspace (for example, without an invite code).
@@ -1319,7 +1334,8 @@ module.exports = async function handler(req, res) {
       try { aal = JSON.parse(Buffer.from(String(getBearerToken(req)).split('.')[1], 'base64url').toString('utf8')).aal || 'aal1'; } catch { /* treat as not verified */ }
       if (aal !== 'aal2') return send(res, 401, { error: 'Enter your two-factor code to continue. Reload SignalDesk to get the prompt.', mfa: true });
     }
-    const membership = await getMembership(user.id);
+    const prefetched = early && claimed === user.id ? await early : undefined;
+    const membership = prefetched === undefined ? await getMembership(user.id) : prefetched;
     if (!membership) return send(res, 403, { error: 'Reload SignalDesk to finish setting up your workspace.' });
     membership.name = personProfile(user).name || membership.email || user.email || 'Teammate';
     if (membership.role !== 'admin' && !USER_ACTIONS.has(action)) return send(res, 403, { error: 'Only workspace admins can do that.' });

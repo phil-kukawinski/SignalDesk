@@ -1023,17 +1023,18 @@ async function overviewData(workspaceId, timeZone, clientId = null, rangeDays = 
   const rangeStart = now - range * 86400000;
   const windowStart = now - 2 * range * 86400000;
   const forClient = clientId ? `&client_id=eq.${encodeURIComponent(clientId)}` : '';
-  const [reports, jobs, connections, lastRun] = await Promise.all([
+  const { audienceSummary } = require('./sync');
+  // Every read at once: the Command Center waits for the slowest one, not the sum of them.
+  const [reports, jobs, connections, lastRun, clicks, networkPosts, audience] = await Promise.all([
     databaseRequest(`weekly_reports?workspace_id=eq.${workspaceId}${forClient}&week_start=gte.${new Date(windowStart - 7 * 86400000).toISOString().slice(0, 10)}&select=client_id,data`),
     allRows(`publish_jobs?workspace_id=eq.${workspaceId}${forClient}&status=eq.published&published_at=gte.${new Date(windowStart).toISOString()}&select=id,client_id,platform,published_at,metrics&order=published_at.desc`),
     listConnections(workspaceId, clientId),
     lastWorkerRun('publish'),
+    linkClickSummary(workspaceId, clientId, range).catch((error) => { console.error('Link clicks unavailable:', error.message); return null; }),
+    // Posts from every source (read from the networks by the account sync); SignalDesk's own posts are linked by job.
+    allRows(`network_posts?workspace_id=eq.${workspaceId}${forClient}&published_at=gte.${new Date(windowStart).toISOString()}&select=id,client_id,platform,published_at,job_id,metrics&order=published_at.desc`).catch(() => []).then((rows) => rows || []),
+    audienceSummary(workspaceId, clientId, range).catch(() => [])
   ]);
-  const clicks = await linkClickSummary(workspaceId, clientId, range).catch((error) => { console.error('Link clicks unavailable:', error.message); return null; });
-  // Posts from every source (read from the networks by the account sync); SignalDesk's own posts are linked by job.
-  const networkPosts = await allRows(`network_posts?workspace_id=eq.${workspaceId}${forClient}&published_at=gte.${new Date(windowStart).toISOString()}&select=id,client_id,platform,published_at,job_id,metrics&order=published_at.desc`).catch(() => []) || [];
-  const { audienceSummary } = require('./sync');
-  const audience = await audienceSummary(workspaceId, clientId, range).catch(() => []);
   const rows = new Map();
   for (const report of reports || []) {
     for (const row of report.data?.rows || []) if (row.publishedAt && row.metrics) rows.set(row.id, { clientId: report.client_id, platform: row.platform, at: Date.parse(row.publishedAt), engagements: row.metrics.engagements, audience: row.metrics.reach || row.metrics.views || null });

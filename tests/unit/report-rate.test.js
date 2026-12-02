@@ -15,5 +15,6 @@ assert.strictEqual(reportTotals([row({ engagements: 5 })]).engagementRate, null)
 
 const notify = require('node:fs').readFileSync(ROOT + '/api/_lib/notify.js', 'utf8');
 assert.ok(!/icon-192\.png/.test(notify), 'the email logo is drawn, not loaded');
-assert.match(notify, /more engagements than people reached/, 'rates of 100% or more are put in words');
+assert.match(notify, /words\.overReach/, 'rates of 100% or more are put in words');
+assert.match(require('node:fs').readFileSync(ROOT + '/js/report-words.js', 'utf8'), /more engagements than people reached/);
 console.log('report-rate: ok');

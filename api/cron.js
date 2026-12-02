@@ -3,7 +3,7 @@ const { send, getConfig, getBearerToken, processDueComments, runAutopilot } = re
 const { recordAppError, alertPlatformAdmins } = require('./_lib/platform');
 const { syncDueConnections } = require('./_lib/sync');
 const { processPublishQueue, maintainConnections, warnPostsAtRisk, refreshRecentMetrics, recordWorkerRun, lastWorkerRun, checkWorkerHealth, recycleEvergreen } = require('./_lib/publishing');
-const { processEmailDigests, processWeekAhead, processTrialReminders, processClientReports } = require('./_lib/notify');
+const { processEmailDigests, processWeekAhead, processTrialReminders, processStorageWarnings, processClientReports } = require('./_lib/notify');
 const { runWeeklyReports } = require('./_lib/reports');
 const { cleanupMedia, syncMediaFiles } = require('./_lib/media');
 const { processPlanningReminders, processPlanningNotes } = require('./_lib/planning');
@@ -75,6 +75,7 @@ module.exports = async function handler(req, res) {
       media = await cleanupMedia().catch((error) => ({ error: error.message }));
       // After the cleanup, so deleted files aren't counted. Fails quietly until the database update adds media_files.
       media.storage = await syncMediaFiles().catch((error) => ({ error: error.message }));
+      media.warnings = await processStorageWarnings().catch((error) => ({ error: error.message }));
       await require('./_lib/activity').cleanupActivity().catch((error) => console.error('Activity cleanup failed:', error.message));
       await require('./_lib/ai').cleanupAiUsage().catch(() => {});
       await recordWorkerRun('media-cleanup', media);

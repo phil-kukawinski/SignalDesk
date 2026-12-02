@@ -397,6 +397,31 @@ async function processTrialReminders({ now = Date.now() } = {}) {
   return { sent };
 }
 
+// At 95% of a plan's storage, admins get one email a month saying uploads pause at 100% and how to make room.
+async function processStorageWarnings({ now = new Date() } = {}) {
+  if (!emailConfigured() || !await require('./billing').billingEnabled()) return { sent: 0 };
+  const rows = await databaseRequest('workspaces?plan=not.in.(beta,internal)&select=id,name').catch(() => []) || [];
+  const { workspaceStorage } = require('./media');
+  const { lastWorkerRun, recordWorkerRun } = require('./publishing');
+  const month = now.toISOString().slice(0, 7), gb = (bytes) => `${Math.round(bytes / 107374182.4) / 10} GB`;
+  let sent = 0;
+  for (const row of rows) {
+    const storage = await workspaceStorage(row.id).catch(() => null);
+    if (!storage?.limit || storage.used < storage.limit * 0.95) continue;
+    const key = `storage-warning:${row.id}:${month}`;
+    if (await lastWorkerRun(key)) continue;
+    const admins = await databaseRequest(`workspace_members?workspace_id=eq.${row.id}&role=eq.admin&select=email`) || [];
+    const full = storage.used >= storage.limit;
+    const content = renderEmail({ heading: full ? 'Your SignalDesk storage is full' : 'Your SignalDesk storage is almost full', intro: `${row.name} is using ${gb(storage.used)} of ${gb(storage.limit)}. ${full ? 'New uploads are paused.' : 'New uploads pause at 100%.'} Everything already scheduled still publishes with its files, and nothing is deleted.`, sections: [{ title: 'Two ways to make room', items: [
+      { title: 'Free up space', body: 'Settings → Plan & usage lists files largest first. Files used by scheduled posts, drafts, or the Content Library are kept.' },
+      { title: 'Get more storage', body: 'Add 25 GB for $5 a month from the same page.' }] }],
+      ctaLabel: 'Open Plan & usage', ctaUrl: `${appUrl().replace(/\/+$/, '')}/#settings`, footer: 'You get this because you’re an admin of this SignalDesk workspace.' });
+    for (const admin of admins) if (admin.email && await sendEmail(admin.email, full ? 'Your SignalDesk storage is full' : 'Your SignalDesk storage is almost full', content).catch(() => false)) sent += 1;
+    await recordWorkerRun(key, { sent: admins.length, used: storage.used });
+  }
+  return { sent };
+}
+
 const pad = (value) => String(value).padStart(2, '0');
 
 function reportEmails(value) {
@@ -430,9 +455,11 @@ async function processClientReports({ encryptionKey, now = new Date(), limit = 2
         const report = await buildTopPostsReport({ profile, workspaceId: row.workspace_id, encryptionKey, clientId: client.id, clientName: client.name, start, end });
         const before = previous.month === 1 ? { year: previous.year - 1, month: 12 } : { year: previous.year, month: previous.month - 1 };
         const prior = await buildTopPostsReport({ profile, workspaceId: row.workspace_id, encryptionKey, clientId: client.id, clientName: client.name, start: zonedToUtc(before.year, before.month, 1, 0, 0, timeZone), end: start - 1 }).catch(() => null);
-        const highlights = reportHighlights(report, prior, { timeZone });
-        const vs = (value, old) => { const text = changeText(value, old); return text ? ` (${text})` : ''; };
-        const monthLabel = new Date(Date.UTC(previous.year, previous.month - 1, 15)).toLocaleDateString('en-US', { month: 'long', year: 'numeric', timeZone: 'UTC' });
+        // Clients whose brand kit sets Spanish for client pages get the email in Spanish.
+        const words = require('../../js/report-words.js').reportWords(client.language);
+        const highlights = reportHighlights(report, prior, { timeZone, language: client.language });
+        const vs = (value, old) => { const text = changeText(value, old, { language: client.language }); return text ? ` (${text})` : ''; };
+        const monthLabel = words.periodLabel(new Date(Date.UTC(previous.year, previous.month - 1, 15)).toLocaleDateString('en-US', { month: 'long', year: 'numeric', timeZone: 'UTC' }));
         const totals = report.totals;
         const top = [...report.rows].sort((a, b) => (b.metrics.engagements || 0) - (a.metrics.engagements || 0)).slice(0, 5);
         const { PLATFORM_LABELS } = require('./publishing');
@@ -444,14 +471,14 @@ async function processClientReports({ encryptionKey, now = new Date(), limit = 2
           ? await require('./assist').reportSummary({ client, periodLabel: monthLabel, totals, previous: prior?.totals || null, top: top.map((item) => ({ network: label(item.platform), text: String(item.text || '').slice(0, 200), engagements: item.metrics.engagements ?? null, views: item.metrics.views ?? null })), byNetwork: Object.fromEntries(networks.map(([platform, entry]) => [label(platform), entry])), highlights }).catch(() => '')
           : '';
         const content = renderEmail({
-          eyebrow: (row.state?.settings?.name || 'Your social media team').toUpperCase(),
-          heading: `${client.name} social report: ${monthLabel}`,
-          intro: `${report.postCount} post${report.postCount === 1 ? '' : 's'} published · ${formatNumber(totals.views)} views${vs(totals.views, prior?.totals?.views)} · ${formatNumber(totals.engagements)} engagements${vs(totals.engagements, prior?.totals?.engagements)}${totals.engagementRate === null ? '' : totals.engagementRate >= 100 ? ' · more engagements than people reached' : ` · ${totals.engagementRate}% engagement rate`}.`,
-          sections: [...(summary ? [{ title: 'What worked', items: [{ title: '', body: summary }] }] : []), ...(highlights.length ? [{ title: 'Highlights', items: highlights.map((line) => ({ title: line })) }] : []), ...(networks.length > 1 ? [{ title: 'By network', items: networks.map(([platform, entry]) => ({ title: `${label(platform)}: ${formatNumber(entry.engagements)} engagements`, meta: `${entry.posts} post${entry.posts === 1 ? '' : 's'} · ${formatNumber(entry.views)} views`, color: NETWORK_COLORS[platform], bar: entry.engagements / bestNetwork * 100 })) }] : []), ...(top.length ? [{ title: 'Top posts', items: top.map((item) => ({ color: NETWORK_COLORS[item.platform], title: `${label(item.platform)} · ${item.publishedAt ? new Date(item.publishedAt).toLocaleDateString('en-US', { month: 'short', day: 'numeric', timeZone }) : ''}`, body: item.text || '(no caption)', meta: `${formatNumber(item.metrics.views)} views · ${formatNumber(item.metrics.engagements)} engagements${item.url ? ` · ${item.url}` : ''}` })) }] : [])],
+          eyebrow: (row.state?.settings?.name || words.team).toUpperCase(),
+          heading: `${words.title(client.name)}: ${monthLabel}`,
+          intro: `${words.published(report.postCount)} · ${words.viewsCount(totals.views)}${vs(totals.views, prior?.totals?.views)} · ${words.engagementsCount(totals.engagements)}${vs(totals.engagements, prior?.totals?.engagements)}${totals.engagementRate === null ? '' : totals.engagementRate >= 100 ? ` · ${words.overReach}` : ` · ${words.rate(totals.engagementRate)}`}.`,
+          sections: [...(summary ? [{ title: words.whatWorked, items: [{ title: '', body: summary }] }] : []), ...(highlights.length ? [{ title: words.highlights, items: highlights.map((line) => ({ title: line })) }] : []), ...(networks.length > 1 ? [{ title: words.byNetwork, items: networks.map(([platform, entry]) => ({ title: `${label(platform)}: ${words.engagementsCount(entry.engagements)}`, meta: `${words.postCount(entry.posts)} · ${words.viewsCount(entry.views)}`, color: NETWORK_COLORS[platform], bar: entry.engagements / bestNetwork * 100 })) }] : []), ...(top.length ? [{ title: words.topPosts, items: top.map((item) => ({ color: NETWORK_COLORS[item.platform], title: `${label(item.platform)} · ${item.publishedAt ? new Date(item.publishedAt).toLocaleDateString(words.locale, { month: 'short', day: 'numeric', timeZone }) : ''}`, body: item.text || words.noCaption, meta: `${words.viewsCount(item.metrics.views)} · ${words.engagementsCount(item.metrics.engagements)}${item.url ? ` · ${item.url}` : ''}` })) }] : [])],
           showCta: false,
-          footer: 'Metrics come from each network and may change slightly as they update.'
+          footer: words.emailFooter
         });
-        for (const email of emails) await sendEmail(email, `${client.name} social report: ${monthLabel}`, content);
+        for (const email of emails) await sendEmail(email, `${words.title(client.name)}: ${monthLabel}`, content);
         sent += 1;
       } catch (error) {
         console.error('Client report email failed:', client.id, error.message);
@@ -463,4 +490,4 @@ async function processClientReports({ encryptionKey, now = new Date(), limit = 2
   return { sent, configured: true };
 }
 
-module.exports = { NETWORK_COLORS, STATUS_LEVELS, LEVEL_ORDER, levelFor, levelLegend, URGENT_TYPES, CATEGORIES, DEFAULT_PREFERENCES, digestSchedule, emailConfigured, sendEmail, appUrl, notify, processEmailDigests, processWeekAhead, processTrialReminders, weekAheadSections, renderEmail, processClientReports, reportEmails };
+module.exports = { NETWORK_COLORS, STATUS_LEVELS, LEVEL_ORDER, levelFor, levelLegend, URGENT_TYPES, CATEGORIES, DEFAULT_PREFERENCES, digestSchedule, emailConfigured, sendEmail, appUrl, notify, processEmailDigests, processWeekAhead, processTrialReminders, processStorageWarnings, weekAheadSections, renderEmail, processClientReports, reportEmails };

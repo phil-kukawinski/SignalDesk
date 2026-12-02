@@ -16,7 +16,10 @@ assert.strictEqual(form({ mode: 'payment', line_items: { 0: { price: 'p_1', quan
 const now = Date.parse('2026-12-01T00:00:00Z');
 assert.strictEqual(activePlan({ plan: 'beta' }), null, 'beta keeps beta allowances');
 assert.strictEqual(activePlan({ plan: 'pro', plan_status: 'trialing', trial_ends_at: '2026-12-05T00:00:00Z' }, now).plan, 'pro');
-assert.strictEqual(activePlan({ plan: 'pro', plan_status: 'trialing', trial_ends_at: '2026-11-20T00:00:00Z' }, now).plan, 'pro', 'a trial that ended but was converted keeps the plan the webhook set');
+assert.strictEqual(activePlan({ plan: 'pro', plan_status: 'trialing', trial_ends_at: '2026-11-20T00:00:00Z', stripe_subscription_id: 'sub_1' }, now).plan, 'pro', 'a trial paid through Stripe keeps the plan the webhook set');
+assert.strictEqual(activePlan({ plan: 'pro', plan_status: 'trialing', trial_ends_at: '2026-11-20T00:00:00Z' }, now).plan, 'free', 'an unpaid trial that ended is Free');
+assert.strictEqual(activePlan({ plan: 'pro', plan_status: 'active', extra_storage_gb: 25 }, now).storageBytes, 35 * 1073741824, 'bought storage adds to the plan');
+assert.strictEqual(activePlan({ plan: 'internal', extra_storage_gb: 25 }, now).storageBytes, null, 'internal stays unlimited');
 assert.strictEqual(activePlan({ plan: 'pro', plan_status: 'canceled' }, now).plan, 'free');
 assert.strictEqual(activePlan({ plan: 'business', plan_status: 'active', extra_clients: 3 }, now).clients, 18);
 assert.strictEqual(PLANS.free.monthlyCredits, 20);

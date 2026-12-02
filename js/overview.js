@@ -3,7 +3,7 @@
 let overviewSummary=null,overviewLoading=false;
 const compactNumber=value=>new Intl.NumberFormat('en-US',{notation:'compact',maximumFractionDigits:1}).format(value||0);
 const shortWhen=iso=>new Date(iso).toLocaleString('en-US',{weekday:'short',hour:'numeric',minute:'2-digit'});
-async function loadOverview(){if(!cloudFeaturesAvailable()||overviewLoading)return;overviewLoading=true;const note=()=>{let el=$('#overview-error');if(!el){el=document.createElement('div');el.id='overview-error';$('#view-overview .stats-grid')?.before(el);}return el;};try{overviewSummary=await callSocialApi({action:'overview'});$('#overview-error')?.remove();renderCommandCenter();}catch(error){console.error('Could not load the Command Center:',error);note().innerHTML=errorHtml(error,'overview');}finally{overviewLoading=false;}loadHomeOverview();}
+async function loadOverview(){if(!cloudFeaturesAvailable()||overviewLoading)return;overviewLoading=true;const note=()=>{let el=$('#overview-error');if(!el){el=document.createElement('div');el.id='overview-error';$('#view-overview .stats-grid')?.before(el);}return el;};const home=loadHomeOverview();try{overviewSummary=await callSocialApi({action:'overview'});$('#overview-error')?.remove();renderCommandCenter();}catch(error){console.error('Could not load the Command Center:',error);note().innerHTML=errorHtml(error,'overview');}finally{overviewLoading=false;}await home;}
 RETRY_HANDLERS.overview=()=>loadOverview();
 // The Command Center can show one client or all of them. The choice is remembered on this device.
 const HOME_CLIENT_KEY='signaldesk.homeClient';

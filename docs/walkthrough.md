@@ -192,6 +192,7 @@ The brand kit opens after you add a client. You can also open it any time from t
   - **Reports:** **Client report** (a branded PDF), **Weekly Top Posts**, and **Campaigns**.
   - **Export report:** a CSV.
 - Monthly client report emails can be turned on in each brand kit.
+- A client whose brand kit sets **Language on client pages** to Español gets the report page, the PDF, the monthly report email, and the AI "What worked" paragraph in Spanish. Buttons meant for your team stay in English.
 
 ---
 
