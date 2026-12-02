@@ -175,7 +175,7 @@ The brand kit opens after you add a client. You can also open it any time from t
   - The gold bands are good times to post: general starter times at first, then based on your own results.
   - **Print** saves the visible range as a PDF.
 - **Approvals:** posts from members with the User role wait here for an admin to approve.
-- **Client review links** (client card → **Review link**): clients approve or request changes without an account, and can subscribe to a calendar feed.
+- **Client review links** (client card → **Review link**): clients approve or request changes without an account, and can subscribe to a calendar feed. Choose how long a link works, from 7 to 90 days or **No end date**. Any link can be turned off at any time.
   - Approved posts move from Upcoming to the **Approved** tab.
   - **Notes on the review page** (same dialog): pinned notes sit above the posts, for voice, design notes, or questions. Dated notes show among the posts on their date and can repeat (every week, every other week, monthly on a date, or monthly on a weekday like "second Tuesday"), with an optional end date. A dated note can email the client a reminder the day before or that morning, sent to the addresses under Brand kit → Monthly report email with a link to their review page. Notes apply to every review link of that client.
   - **Show to the client** on a post's note puts that note on the post's card for the client, for questions like "Is noon OK, or is that a holiday?" Other notes stay internal.

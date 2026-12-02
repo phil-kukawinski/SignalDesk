@@ -885,6 +885,19 @@ r = await call({ action: 'create-review-link', clientId: 'pk-works', label: 'Oct
 assert.equal(r.status, 200, JSON.stringify(r.payload));
 const reviewToken = r.payload.token;
 assert.ok(!(await q(`select token_hash from review_links`))[0].token_hash.includes(reviewToken), 'only the hash is stored');
+{
+  r = await call({ action: 'create-review-link', clientId: 'pk-works', label: 'Always on', days: 'never' });
+  assert.equal(r.status, 200, JSON.stringify(r.payload));
+  const always = r.payload;
+  assert.equal(new Date(always.link.expires_at).getUTCFullYear(), 9999);
+  const openIt = async () => { let status, out; await require(`${ROOT}/api/review.js`)({ method: 'POST', body: { token: always.token, action: 'load' }, headers: {} }, { status(s) { status = s; return this; }, json(p) { out = p; }, setHeader() {} }); return { status, out }; };
+  let opened = await openIt();
+  assert.deepEqual([opened.status, opened.out.expiresAt], [200, null], 'a link with no end date opens and shows no date');
+  await call({ action: 'revoke-review-link', id: always.link.id });
+  opened = await openIt();
+  assert.equal(opened.status, 404, 'turning it off still ends it');
+  await db.exec(`delete from review_links where id = '${always.link.id}'`);
+}
 r = await call({ action: 'create-review-link', clientId: 'pk-works' }, 'user');
 assert.equal(r.status, 403);
 const review = require(`${ROOT}/api/review.js`);

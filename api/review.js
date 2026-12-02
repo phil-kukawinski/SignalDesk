@@ -139,7 +139,8 @@ module.exports = async function handler(req, res) {
       return send(res, 200, {
         client: { name: client.name, language: ['es', 'fr'].includes(client.language) ? client.language : 'en', initials: client.initials, color: client.brand?.colors?.[0] || client.text || '#5b8db8', logo: /^https:\/\//.test(client.brand?.logo || '') ? client.brand.logo : '' },
         workspace: state.settings?.name || 'SignalDesk',
-        expiresAt: link.expires_at,
+        // Links set to never expire are stored with the year 9999.
+        expiresAt: new Date(link.expires_at).getUTCFullYear() >= 9999 ? null : link.expires_at,
         campaign,
         posts: rows.map((row) => publicPost(row, notes)),
         memos: memoList

@@ -67,6 +67,7 @@ const QUICK_TRENDS_PER_WEEK = 3;
 const PUSH_HOSTS = /^https:\/\/[\w.-]+(:\d+)?\//;
 // Per-workspace limits (AI help, posts a day, team size, trend scans) live in api/_lib/allowances.js.
 const REVIEW_LINK_DAYS = { min: 1, max: 90, default: 30 };
+const NO_EXPIRY = '9999-12-31T00:00:00.000Z';
 const OAUTH_SESSION_MINUTES = 15;
 // Trend scans are by far the largest AI request, so each workspace gets a few a week (trendScansPerWeek).
 const TREND_WINDOW_MS = 7 * 86400000;
@@ -1019,12 +1020,14 @@ async function handleWorkspaceAction(action, body, { user, membership, encryptio
 
   if (action === 'create-review-link') {
     await assertClientInWorkspace(workspaceId, body.clientId);
+    // "Doesn't expire" is stored as a far-off date, so every expiry check keeps working. Turning the link off still ends it.
+    const expiresAt = body.days === 'never' ? NO_EXPIRY : null;
     const days = Number.isInteger(body.days) ? Math.min(REVIEW_LINK_DAYS.max, Math.max(REVIEW_LINK_DAYS.min, body.days)) : REVIEW_LINK_DAYS.default;
     const label = typeof body.label === 'string' ? body.label.trim().slice(0, 80) : '';
     const token = crypto.randomBytes(32).toString('base64url');
     const [link] = await databaseRequest('review_links', {
       method: 'POST', headers: { prefer: 'return=representation' },
-      body: JSON.stringify({ workspace_id: workspaceId, client_id: body.clientId, token_hash: crypto.createHash('sha256').update(token).digest('hex'), token_ciphertext: encryptSecret(token, encryptionKey), label: label || null, created_by: user.id, expires_at: new Date(Date.now() + days * 86400000).toISOString() })
+      body: JSON.stringify({ workspace_id: workspaceId, client_id: body.clientId, token_hash: crypto.createHash('sha256').update(token).digest('hex'), token_ciphertext: encryptSecret(token, encryptionKey), label: label || null, created_by: user.id, expires_at: expiresAt || new Date(Date.now() + days * 86400000).toISOString() })
     });
     // Links are looked up by the secret's hash; the encrypted copy is only used to put the link in reminder emails.
     await recordActivity(workspaceId, membership.name, 'review_link_created', { clientId: body.clientId, label });
