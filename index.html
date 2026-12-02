@@ -26,7 +26,7 @@
   <link rel="preload" href="fonts/bricolage-latin.woff2" as="font" type="font/woff2" crossorigin>
   <link rel="preconnect" href="https://zuckwjjzhrcesrzbfdak.supabase.co" crossorigin>
   <link rel="preconnect" href="https://cdn.jsdelivr.net">
-  <link rel="stylesheet" href="css/app.min.css?v=1533781b44">
+  <link rel="stylesheet" href="css/app.min.css?v=1aa5851aad">
 </head>
 <body class="signed-out">
   <svg class="svg-defs" aria-hidden="true" focusable="false"><defs><linearGradient id="sd-blue" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#0096ff"/><stop offset="1" stop-color="#0058eb"/></linearGradient></defs></svg>
@@ -372,7 +372,7 @@
       <div class="brand-grid"><div><label for="brand-hashtags">Always include</label><input id="brand-hashtags" class="field" placeholder="#brightschoolkits"></div><div><label for="brand-banned">Words to avoid</label><input id="brand-banned" class="field" placeholder="cheap, guarantee"></div></div>
       <label for="brand-people">Instagram accounts you often tag</label><input id="brand-people" class="field" placeholder="partnername, photographer.handle" autocomplete="off"><p class="option-hint">Shown first when tagging or adding collaborators for this client.</p>
       <label for="brand-watch">Watch for mentions of</label><input id="brand-watch" class="field" placeholder="Brand name, product names, competitors"><p class="option-hint">Trend scans for this client also look for recent posts and coverage mentioning these.</p>
-      <div class="brand-grid"><div><label>Brand colors</label><div class="brand-colors"><input type="color" id="brand-color-1" aria-label="Primary color"><input type="color" id="brand-color-2" aria-label="Secondary color"></div></div><div><label for="brand-logo">Logo</label><div class="brand-logo-row"><input id="brand-logo" class="field" placeholder="https://… or upload"><button type="button" class="secondary-button" id="brand-logo-upload">Upload</button><input type="file" id="brand-logo-file" accept="image/*" hidden></div></div></div>
+      <div class="brand-grid"><div><label>Brand colors</label><div class="brand-colors"><input type="color" id="brand-color-1" aria-label="Primary color"><input type="color" id="brand-color-2" aria-label="Secondary color"></div></div><div><label for="brand-heading-font">Heading font</label><select id="brand-heading-font" class="field"></select></div><div><label for="brand-body-font">Body font</label><select id="brand-body-font" class="field"></select></div><div><label for="brand-email-style">Email layout</label><select id="brand-email-style" class="field"></select><p class="option-hint" id="brand-email-about"></p></div><div class="brand-sample"><span class="field-label">How their emails look</span><iframe id="brand-sample" title="Sample email" sandbox="allow-same-origin" tabindex="-1"></iframe></div><div><label for="brand-logo">Logo</label><div class="brand-logo-row"><input id="brand-logo" class="field" placeholder="https://… or upload"><button type="button" class="secondary-button" id="brand-logo-upload">Upload</button><input type="file" id="brand-logo-file" accept="image/*" hidden></div></div></div>
       <label class="option-toggle"><input type="checkbox" id="brand-utm"> Add UTM tags to new posts by default</label>
       <label class="option-toggle"><input type="checkbox" id="brand-shortlinks"> Count clicks with short links on new posts by default</label>
       <fieldset class="pref-group"><legend class="field-label">Posting queue</legend><div class="brand-days" id="brand-queue-days"></div>
@@ -611,7 +611,7 @@ Community 30"></textarea></div><div><label for="client-language">Language on cli
   </template>
   <!-- Loads the app (js/app-files.json lists its sources, combined by `npm run bundle`). Anyone who might be signed in, or who followed
        an invite or password link, gets it right away; other visitors get it when they start to sign in or request an invite. -->
-  <script>(function(){var scripts=['https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2.117.2/dist/umd/supabase.js','js/config.js','js/app.min.js?v=97dbeeb6bb'],started=false,ready=false,signin=false,form=null;
+  <script>(function(){var scripts=['https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2.117.2/dist/umd/supabase.js','js/config.js','js/app.min.js?v=b85a678341'],started=false,ready=false,signin=false,form=null;
 function start(){if(started)return;started=true;var markup=document.getElementById('app-markup');markup.replaceWith(markup.content);scripts.forEach(function(src,index){var script=document.createElement('script');script.src=src;script.async=false;if(index===scripts.length-1){script.onload=script.onerror=function(){ready=true;document.documentElement.style.cursor='';if(signin){var button=document.querySelector('[data-open-signin]');if(button)button.click();}if(form)form.requestSubmit();};}document.body.appendChild(script);});}
 function needed(){try{if(location.protocol==='file:'||location.search||(location.hash&&!/^#(features|networks|how|request)$/.test(location.hash))||sessionStorage.length)return true;for(var i=0;i<localStorage.length;i++)if(/^sb-.*-auth-token/.test(localStorage.key(i)))return true;return false;}catch(e){return true;}}
 if(needed()){start();return;}

@@ -12,15 +12,41 @@
   const TYPES = ['header', 'heading', 'text', 'image', 'button', 'columns', 'divider', 'spacer'];
   const ALIGNS = ['left', 'center', 'right'];
   const MAX_BLOCKS = 60, MAX_HTML = 300000, CLIP_BYTES = 102000;
-  const FONTS = { sans: 'Arial, Helvetica, sans-serif', serif: 'Georgia, Times, serif', modern: 'Verdana, Geneva, sans-serif' };
+  // Brand fonts. Web fonts load where the inbox allows it (Apple Mail, for one); others show the stand-in after it.
+  const SANS = 'Arial, Helvetica, sans-serif', SERIF = 'Georgia, Times, serif';
+  const FONTS = {
+    sans: { label: 'Arial', css: SANS }, modern: { label: 'Verdana', css: 'Verdana, Geneva, sans-serif' }, serif: { label: 'Georgia', css: SERIF }, trebuchet: { label: 'Trebuchet', css: `'Trebuchet MS', ${SANS}` }, times: { label: 'Times', css: "'Times New Roman', Times, serif" },
+    ...Object.fromEntries([['Inter'], ['Roboto'], ['Open Sans'], ['Lato'], ['Montserrat'], ['Poppins'], ['Nunito'], ['Raleway'], ['Work Sans'], ['DM Sans'], ['Source Sans 3'], ['Oswald'], ['Bebas Neue'], ['Playfair Display', 1], ['Merriweather', 1], ['Lora', 1], ['Libre Baskerville', 1], ['Cormorant Garamond', 1], ['EB Garamond', 1], ['Roboto Slab', 1], ['Pacifico'], ['Dancing Script']]
+      .map(([name, serif]) => [name.toLowerCase().replace(/ /g, '-'), { label: name, web: name, css: `'${name}', ${serif ? SERIF : SANS}` }]))
+  };
+  // How an email is laid out. Each one changes the header, headings, buttons, corners, and footer.
+  const STYLES = {
+    classic: { label: 'Classic', about: 'Centered logo, white card, soft background', headerAlign: 'center', align: 'left', radius: 8, button: 6 },
+    bold: { label: 'Bold', about: 'Big headline on your color, square buttons, dark footer', headerAlign: 'left', align: 'left', radius: 0, button: 0 },
+    editorial: { label: 'Editorial', about: 'Like a magazine: roomy, thin lines, outlined buttons', headerAlign: 'center', align: 'left', radius: 0, button: 0 },
+    friendly: { label: 'Friendly', about: 'Centered, rounded corners, pill buttons, tinted background', headerAlign: 'center', align: 'center', radius: 22, button: 999 },
+    minimal: { label: 'Minimal', about: 'Plain and clean: small logo, color line on top', headerAlign: 'left', align: 'left', radius: 0, button: 4 }
+  };
   const esc = (value) => String(value ?? '').replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
   const text = (value, max) => String(value ?? '').replace(/\r\n/g, '\n').slice(0, max);
   const color = (value, fallback) => (/^#[0-9a-f]{6}$/i.test(value || '') ? value : fallback);
   // Links must be web, email, or phone links; pictures must be https so they load for everyone.
   const link = (value) => { const url = String(value || '').trim().slice(0, 2000); return /^(https?:\/\/|mailto:|tel:)[^\s"'<>]+$/i.test(url) ? url : ''; };
   const picture = (value) => { const url = String(value || '').trim().slice(0, 2000); return /^https:\/\/[^\s"'<>]+$/i.test(url) ? url : ''; };
+  const rgb = (hex) => [1, 3, 5].map((i) => parseInt(hex.slice(i, i + 2), 16));
+  const luminance = (hex) => { const [r, g, b] = rgb(hex).map((v) => { const c = v / 255; return c <= 0.03928 ? c / 12.92 : ((c + 0.055) / 1.055) ** 2.4; }); return 0.2126 * r + 0.7152 * g + 0.0722 * b; };
+  // A brand color used for words on white, darkened just enough to read.
+  function readable(hex) { let [r, g, b] = rgb(hex), out = hex; for (let i = 0; i < 12 && 1.05 / (luminance(out) + 0.05) < 4.5; i += 1) { [r, g, b] = [r, g, b].map((v) => Math.round(v * 0.86)); out = `#${[r, g, b].map((v) => v.toString(16).padStart(2, '0')).join('')}`; } return out; }
+  // A light wash of a color, for backgrounds.
+  const tint = (hex, share) => `#${rgb(hex).map((v) => Math.round(255 - (255 - v) * share).toString(16).padStart(2, '0')).join('')}`;
+  // The look a client's brand kit asks for.
+  function brandTheme(brand, fallback) {
+    const accent = color(brand?.colors?.[0], color(fallback, '#0b5fdc')), second = color(brand?.colors?.[1], '#101828'), style = STYLES[brand?.emailStyle] ? brand.emailStyle : 'classic';
+    const body = FONTS[brand?.bodyFont] ? brand.bodyFont : 'sans';
+    return { style, accent, second, font: body, headingFont: FONTS[brand?.headingFont] ? brand.headingFont : body, background: ['editorial', 'minimal'].includes(style) ? '#ffffff' : tint(accent, style === 'friendly' ? 0.14 : 0.07) };
+  }
   // Black or white text, whichever reads better on a color.
-  const onColor = (hex) => { const [r, g, b] = [1, 3, 5].map((i) => parseInt(hex.slice(i, i + 2), 16)); return (r * 299 + g * 587 + b * 114) / 1000 > 150 ? '#101828' : '#ffffff'; };
+  const onColor = (hex) => (1.05 / (luminance(hex) + 0.05) >= 4.5 ? '#ffffff' : '#101828');
 
   const side = (value) => ({ image: picture(value?.image), alt: text(value?.alt, 200), title: text(value?.title, 200), text: text(value?.text, 3000), label: text(value?.label, 80), url: text(value?.url, 2000).trim() });
   function cleanBlock(block) {
@@ -44,7 +70,7 @@
       mode: doc?.mode === 'html' ? 'html' : 'blocks',
       html: text(doc?.html, MAX_HTML),
       blocks: (Array.isArray(doc?.blocks) ? doc.blocks : []).slice(0, MAX_BLOCKS).map(cleanBlock).filter(Boolean),
-      theme: { background: color(theme.background, '#f2f4f7'), accent: color(theme.accent, '#0b5fdc'), font: FONTS[theme.font] ? theme.font : 'sans' },
+      theme: { style: STYLES[theme.style] ? theme.style : 'classic', background: color(theme.background, '#f2f4f7'), accent: color(theme.accent, '#0b5fdc'), second: color(theme.second, '#101828'), font: FONTS[theme.font] ? theme.font : 'sans', headingFont: FONTS[theme.headingFont] ? theme.headingFont : FONTS[theme.font] ? theme.font : 'sans' },
       footer: { company: text(footer.company, 120), address: text(footer.address, 300) },
       unsubscribeCode: text(doc?.unsubscribeCode, 200).trim()
     };
@@ -63,10 +89,10 @@
       return `<p style="margin:0 0 14px">${lines.map((line) => inline(line, accent)).join('<br>')}</p>`;
     }).join('');
   }
-  function buttonHtml(label, url, accent, align) {
-    const href = link(url);
+  function buttonHtml(label, url, theme, align) {
+    const href = link(url), accent = theme.accent, style = STYLES[theme.style], outline = theme.style === 'editorial', ink = outline ? readable(theme.second) : onColor(accent);
     if (!label) return '';
-    return `<table role="presentation" cellpadding="0" cellspacing="0" border="0" align="${align}" style="margin:0 ${align === 'center' ? 'auto' : '0'} 14px"><tr><td bgcolor="${accent}" style="border-radius:6px;background:${accent}"><a href="${href ? esc(href) : '#'}" style="display:inline-block;padding:12px 24px;font-weight:bold;font-size:16px;line-height:20px;color:${onColor(accent)};text-decoration:none">${esc(label)}</a></td></tr></table>`;
+    return `<table role="presentation" cellpadding="0" cellspacing="0" border="0" align="${align}" style="margin:0 ${align === 'center' ? 'auto' : '0'} 14px"><tr><td ${outline ? '' : `bgcolor="${accent}" `}style="border-radius:${style.button}px;${outline ? `border:1px solid ${ink}` : `background:${accent}`}"><a href="${href ? esc(href) : '#'}" style="display:inline-block;padding:${theme.style === 'bold' ? '16px 30px' : theme.style === 'friendly' ? '14px 30px' : '12px 24px'};font-weight:${outline ? 'normal' : 'bold'};font-size:16px;line-height:20px;${theme.style === 'bold' ? 'text-transform:uppercase;letter-spacing:1px;' : ''}color:${ink};text-decoration:none">${esc(label)}</a></td></tr></table>`;
   }
   function imageHtml(src, alt, url, width) {
     if (!src) return '';
@@ -74,22 +100,31 @@
     const href = link(url);
     return href ? `<a href="${esc(href)}">${img}</a>` : img;
   }
-  function sideHtml(value, accent) {
-    return `${value.image ? `<div style="margin:0 0 12px">${imageHtml(value.image, value.alt, value.url, 260)}</div>` : ''}${value.title ? `<p style="margin:0 0 6px;font-size:18px;line-height:24px;font-weight:bold">${esc(value.title)}</p>` : ''}${richText(value.text, accent)}${buttonHtml(value.label, value.url, accent, 'left')}`;
+  function sideHtml(value, theme) {
+    const accent = readable(theme.accent);
+    return `${value.image ? `<div style="margin:0 0 12px">${imageHtml(value.image, value.alt, value.url, 260)}</div>` : ''}${value.title ? `<p style="margin:0 0 6px;font-family:${FONTS[theme.headingFont].css};font-size:19px;line-height:25px;font-weight:bold;color:${headingColor(theme)}">${esc(value.title)}</p>` : ''}${richText(value.text, accent)}${buttonHtml(value.label, value.url, theme, 'left')}`;
   }
-  function blockHtml(block, theme) {
+  const headingColor = (theme) => (theme.style === 'classic' && theme.second === '#101828' ? '#101828' : readable(theme.second));
+  // `lead` marks the first heading, which some styles make the star.
+  function blockHtml(block, theme, lead = false) {
+    const accent = readable(theme.accent), face = `font-family:${FONTS[theme.headingFont].css};`, style = theme.style;
     const row = (html, style = 'padding:8px 32px') => `<tr><td style="${style}">${html}</td></tr>`;
     const at = block.align || 'left';
     switch (block.type) {
-      case 'header': return row(block.image ? `<img src="${esc(block.image)}" alt="${esc(block.text || 'Logo')}" height="56" style="display:inline-block;height:56px;width:auto;max-width:260px;border:0">` : `<span style="font-size:24px;line-height:30px;font-weight:bold">${esc(block.text)}</span>`, `padding:28px 32px 12px;text-align:${at}`);
-      case 'heading': return row(`<h1 style="margin:0 0 8px;font-size:26px;line-height:32px;text-align:${at}">${inline(block.text, theme.accent)}</h1>`);
-      case 'text': return row(richText(block.text, theme.accent), `padding:8px 32px;text-align:${at}`);
+      case 'header': return row(block.image ? `<img src="${esc(block.image)}" alt="${esc(block.text || 'Logo')}" height="56" style="display:inline-block;height:56px;width:auto;max-width:260px;border:0">` : `<span style="${face}font-size:${style === 'minimal' ? 18 : 24}px;line-height:30px;font-weight:bold;color:${headingColor(theme)}${style === 'editorial' ? ';letter-spacing:2px;text-transform:uppercase' : ''}">${esc(block.text)}</span>`, `padding:${style === 'editorial' ? '36px 32px 20px' : '28px 32px 12px'};text-align:${at}${style === 'editorial' ? `;border-bottom:1px solid ${tint(theme.second, 0.3)}` : ''}`);
+      case 'heading': {
+        const size = lead ? { bold: 38, editorial: 36, friendly: 32, minimal: 26, classic: 28 }[style] : 22;
+        // Bold puts the main headline on a band of the brand color.
+        if (lead && style === 'bold') return `<tr><td bgcolor="${theme.accent}" style="padding:36px 32px;background:${theme.accent}"><h1 style="margin:0;${face}font-size:${size}px;line-height:${size + 6}px;text-align:${at};color:${onColor(theme.accent)}">${inline(block.text, onColor(theme.accent))}</h1></td></tr>`;
+        return row(`<h1 style="margin:0 0 8px;${face}font-size:${size}px;line-height:${size + 7}px;font-weight:${style === 'editorial' ? 'normal' : 'bold'};text-align:${at};color:${headingColor(theme)}">${inline(block.text, accent)}</h1>`, lead ? `padding:${style === 'editorial' ? 28 : 16}px 32px 4px` : undefined);
+      }
+      case 'text': return row(richText(block.text, accent), `padding:8px 32px;text-align:${at}`);
       case 'image': return row(imageHtml(block.image, block.alt, block.url, 600), 'padding:8px 0');
-      case 'button': return row(buttonHtml(block.label, block.url, theme.accent, at), `padding:8px 32px;text-align:${at}`);
+      case 'button': return row(buttonHtml(block.label, block.url, theme, at), `padding:8px 32px;text-align:${at}`);
       // Two columns that stack on a phone.
-      case 'columns': return `<tr><td style="padding:8px 24px;font-size:0"><!--[if mso]><table role="presentation" width="100%"><tr><td width="50%" valign="top"><![endif]--><div class="col" style="display:inline-block;width:50%;max-width:276px;vertical-align:top;font-size:16px;line-height:24px"><div style="padding:0 8px 8px">${sideHtml(block.left, theme.accent)}</div></div><!--[if mso]></td><td width="50%" valign="top"><![endif]--><div class="col" style="display:inline-block;width:50%;max-width:276px;vertical-align:top;font-size:16px;line-height:24px"><div style="padding:0 8px 8px">${sideHtml(block.right, theme.accent)}</div></div><!--[if mso]></td></tr></table><![endif]--></td></tr>`;
+      case 'columns': return `<tr><td style="padding:8px 24px;font-size:0"><!--[if mso]><table role="presentation" width="100%"><tr><td width="50%" valign="top"><![endif]--><div class="col" style="display:inline-block;width:50%;max-width:276px;vertical-align:top;font-size:16px;line-height:24px"><div style="padding:0 8px 8px">${sideHtml(block.left, theme)}</div></div><!--[if mso]></td><td width="50%" valign="top"><![endif]--><div class="col" style="display:inline-block;width:50%;max-width:276px;vertical-align:top;font-size:16px;line-height:24px"><div style="padding:0 8px 8px">${sideHtml(block.right, theme)}</div></div><!--[if mso]></td></tr></table><![endif]--></td></tr>`;
       case 'spacer': return `<tr><td height="${block.size}" style="height:${block.size}px;line-height:${block.size}px;font-size:0">&nbsp;</td></tr>`;
-      default: return row('<div style="border-top:1px solid #e4e7ec;font-size:0;line-height:0">&nbsp;</div>', 'padding:12px 32px');
+      default: return row(`<div style="border-top:${style === 'bold' ? `4px solid ${theme.accent}` : style === 'friendly' ? `2px dotted ${theme.accent}` : `1px solid ${tint(theme.second, 0.2)}`};font-size:0;line-height:0">&nbsp;</div>`, 'padding:12px 32px');
     }
   }
   // Pasted HTML: scripts, forms, embeds, and redirects are dropped. No email app runs them anyway.
@@ -115,9 +150,13 @@
       const withHidden = !hidden ? html : /<body\b[^>]*>/i.test(html) ? html.replace(/<body\b[^>]*>/i, (tag) => tag + hidden) : hidden + html;
       return fill(withHidden);
     }
-    const unsubscribe = codes.unsubscribe ? `<a href="${preview ? '#' : codes.unsubscribe.replace(/["<>]/g, '')}" style="color:#667085;text-decoration:underline">Unsubscribe</a>` : '';
-    const footer = `<tr><td style="padding:20px 32px 28px;text-align:center;font-size:12px;line-height:18px;color:#667085">${[esc(doc.footer.company), esc(doc.footer.address).replace(/\n/g, '<br>'), unsubscribe].filter(Boolean).join('<br>')}</td></tr>`;
-    return fill(`<!doctype html><html><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>${esc(text(email?.subject, 200))}</title><style>@media (max-width:480px){.col{width:100%!important;max-width:100%!important}}</style></head><body style="margin:0;padding:0;background:${doc.theme.background}">${hidden}<table role="presentation" width="100%" cellpadding="0" cellspacing="0" border="0" bgcolor="${doc.theme.background}"><tr><td align="center" style="padding:24px 12px"><table role="presentation" width="600" cellpadding="0" cellspacing="0" border="0" bgcolor="#ffffff" style="width:100%;max-width:600px;background:#ffffff;border-radius:8px;font-family:${FONTS[doc.theme.font]};font-size:16px;line-height:24px;color:#101828">${doc.blocks.map((block) => blockHtml(block, doc.theme)).join('')}${footer}</table></td></tr></table></body></html>`);
+    const theme = doc.theme, style = STYLES[theme.style], dark = theme.style === 'bold', footInk = dark ? onColor(theme.second) : '#667085';
+    const webFonts = [...new Set([theme.font, theme.headingFont].map((key) => FONTS[key].web).filter(Boolean))];
+    const fontLink = webFonts.length ? `<!--[if !mso]><!--><link rel="stylesheet" href="https://fonts.googleapis.com/css2?${webFonts.map((name) => `family=${name.replace(/ /g, '+')}${/Bebas|Pacifico/.test(name) ? '' : ':wght@400;700'}`).join('&amp;')}&amp;display=swap"><!--<![endif]-->` : '';
+    const leadHeading = doc.blocks.find((block) => block.type === 'heading');
+    const unsubscribe = codes.unsubscribe ? `<a href="${preview ? '#' : codes.unsubscribe.replace(/["<>]/g, '')}" style="color:${footInk};text-decoration:underline">Unsubscribe</a>` : '';
+    const footer = `<tr><td ${dark ? `bgcolor="${theme.second}" ` : ''}style="padding:20px 32px 28px;text-align:${style.headerAlign};font-size:12px;line-height:18px;color:${footInk}${dark ? `;background:${theme.second}` : ''}">${[esc(doc.footer.company), esc(doc.footer.address).replace(/\n/g, '<br>'), unsubscribe].filter(Boolean).join('<br>')}</td></tr>`;
+    return fill(`<!doctype html><html><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>${esc(text(email?.subject, 200))}</title>${fontLink}<style>@media (max-width:480px){.col{width:100%!important;max-width:100%!important}}</style></head><body style="margin:0;padding:0;background:${doc.theme.background}">${hidden}<table role="presentation" width="100%" cellpadding="0" cellspacing="0" border="0" bgcolor="${doc.theme.background}"><tr><td align="center" style="padding:24px 12px"><table role="presentation" width="600" cellpadding="0" cellspacing="0" border="0" bgcolor="#ffffff" style="width:100%;max-width:600px;background:#ffffff;border-radius:${style.radius}px;${theme.style === 'minimal' ? `border-top:4px solid ${theme.accent};` : ''}font-family:${FONTS[theme.font].css};font-size:${theme.style === 'editorial' ? 17 : 16}px;line-height:24px;color:#101828">${doc.blocks.map((block) => blockHtml(block, theme, block === leadHeading)).join('')}${footer}</table></td></tr></table></body></html>`);
   }
 
   // What's wrong before it goes out. Errors block the export; warnings don't.
@@ -151,7 +190,7 @@
     return { errors: [...new Set(errors)], warnings: [...new Set(warnings)] };
   }
 
-  const api = { PLATFORMS, TYPES, cleanDoc, renderEmail, checkEmail };
+  const api = { PLATFORMS, TYPES, FONTS, STYLES, brandTheme, cleanDoc, renderEmail, checkEmail };
   if (typeof module !== 'undefined' && module.exports) module.exports = api;
-  else Object.assign(root, { EMAIL_PLATFORMS: PLATFORMS, cleanEmailDoc: cleanDoc, renderEmailHtml: renderEmail, checkEmail });
+  else Object.assign(root, { EMAIL_PLATFORMS: PLATFORMS, EMAIL_FONTS: FONTS, EMAIL_STYLES: STYLES, emailBrandTheme: brandTheme, cleanEmailDoc: cleanDoc, renderEmailHtml: renderEmail, checkEmail });
 })(typeof window !== 'undefined' ? window : globalThis);

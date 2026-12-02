@@ -32,4 +32,13 @@ assert.match(errors({ doc: { blocks: [{ type: 'text', text: 'x' }], footer: {} }
 assert.match(errors({ doc: { blocks: [{ type: 'button', label: 'Go', url: 'example.com' }], footer: { address: 'x' } } }), /full link/);
 assert.match(errors({}, 'other'), /unsubscribe code/);
 assert.ok(checkEmail({ ...email, doc: { blocks: Array(40).fill({ type: 'text', text: 'x'.repeat(4000) }), footer: { address: 'x' } } }, 'mailchimp').warnings.some((text) => /Gmail/.test(text)));
+// Every layout follows the brand: its colors and fonts are used, words stay readable, and layouts differ.
+const { STYLES, FONTS, brandTheme } = require(ROOT + '/js/email-render.js');
+const looks = Object.keys(STYLES).map((emailStyle) => renderEmail({ subject: 's', doc: { theme: brandTheme({ colors: ['#7a2e1f', '#113355'], headingFont: 'playfair-display', bodyFont: 'lato', emailStyle }), footer: { address: 'x' }, blocks: [{ type: 'header', text: 'Harbor' }, { type: 'heading', text: 'Hello' }, { type: 'text', text: '[a](https://a.com)' }, { type: 'button', label: 'Go', url: 'https://a.com' }] } }, 'mailchimp'));
+assert.equal(new Set(looks).size, 5);
+for (const html of looks) { assert.ok(/#7a2e1f/.test(html) && /#113355/.test(html) && html.includes("'Playfair Display', Georgia") && html.includes("'Lato', Arial") && html.includes('family=Playfair+Display')); }
+assert.ok(!/#ffee00;text-decoration/.test(renderEmail({ doc: { theme: brandTheme({ colors: ['#ffee00'] }), blocks: [{ type: 'text', text: '[a](https://a.com)' }] } }, 'mailchimp')), 'a light brand color is darkened for words');
+assert.deepEqual([brandTheme({}).style, brandTheme({ emailStyle: 'x', bodyFont: '"><b' }).font], ['classic', 'sans'], 'missing or unknown choices fall back');
+assert.ok(!renderEmail({ doc: { theme: { font: '"><script>' }, blocks: [] } }).includes('<script'));
+assert.ok(Object.values(FONTS).every((font) => font.css.includes(',')), 'every font has a stand-in');
 console.log('email render: ok');

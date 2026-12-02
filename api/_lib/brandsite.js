@@ -1,5 +1,6 @@
 const { trackedClient } = require('./ai');
 const { assertPublicUrl, httpError } = require('./core');
+const { FONTS, STYLES } = require('../../js/email-render.js');
 
 // Brand kit → "Fill from website": reads a client's homepage (and its About page, if linked),
 // then has Claude draft the brand kit fields. Nothing is saved until the person reviews and saves.
@@ -11,7 +12,7 @@ const IGNORE_SOCIAL = /^(share|sharer|intent|home|login|p|reel|explore|hashtag|w
 
 const SCHEMA = {
   type: 'object', additionalProperties: false,
-  required: ['description', 'voice', 'audience', 'requiredHashtags', 'avoidWords', 'watchTerms', 'primaryColor', 'secondaryColor', 'logoUrl', 'contentPillars'],
+  required: ['description', 'voice', 'audience', 'requiredHashtags', 'avoidWords', 'watchTerms', 'primaryColor', 'secondaryColor', 'logoUrl', 'contentPillars', 'headingFont', 'bodyFont', 'emailStyle'],
   properties: {
     description: { type: 'string', description: 'What the business does, in one or two plain sentences (under 300 characters).' },
     voice: { type: 'string', description: 'Brand voice guidance for someone writing their social posts: tone, how they talk to customers, what to emphasize, what to avoid. 2–5 short sentences, under 900 characters.' },
@@ -22,6 +23,9 @@ const SCHEMA = {
     primaryColor: { type: 'string', description: 'The main brand color as #rrggbb, chosen from the candidates; empty string if unclear.' },
     secondaryColor: { type: 'string', description: 'A second brand color as #rrggbb from the candidates; empty string if unclear.' },
     logoUrl: { type: 'string', description: 'The best logo image URL from the candidates (prefer an actual logo over a favicon); empty string if none.' },
+    headingFont: { type: 'string', enum: Object.keys(FONTS), description: 'The closest match to the heading font the site uses (see the fonts found). Use sans or serif when unsure.' },
+    bodyFont: { type: 'string', enum: Object.keys(FONTS), description: 'The closest match to the body text font the site uses.' },
+    emailStyle: { type: 'string', enum: Object.keys(STYLES), description: 'The email layout that best fits the brand: classic (centered, balanced), bold (big color, sporty or retail), editorial (magazine-like, luxury or food), friendly (rounded, family or community), minimal (clean, professional services).' },
     contentPillars: { type: 'array', items: { type: 'string' }, description: 'Three to five recurring post topics that fit this business.' }
   }
 };
@@ -83,6 +87,15 @@ function colorCandidates(html) {
   for (const match of html.matchAll(/--[\w-]*(?:primary|brand|accent|secondary|main)[\w-]*\s*:\s*(#[0-9a-f]{3,6})\b/gi)) add(match[1], 8);
   for (const match of html.matchAll(/#[0-9a-f]{6}\b|#[0-9a-f]{3}\b(?![0-9a-f])/gi)) add(match[0]);
   return [...counts.entries()].sort((a, b) => b[1] - a[1]).slice(0, 10).map(([hex]) => hex);
+}
+
+// Fonts named in Google Fonts links and font-family rules on the page, most frequent first.
+function fontCandidates(html) {
+  const counts = new Map();
+  const add = (name, weight) => { const font = decode(name).replace(/["'+]/g, (c) => (c === '+' ? ' ' : '')).split(':')[0].trim().slice(0, 40); if (/^[A-Za-z][\w -]{2,}$/.test(font) && !/^(inherit|initial|unset|sans-serif|serif|monospace|system-ui|var|dashicons)$/i.test(font) && !/icon|awesome|emoji/i.test(font)) counts.set(font, (counts.get(font) || 0) + weight); };
+  for (const match of html.matchAll(/fonts\.googleapis\.com\/css2?\?([^"'\s>]+)/gi)) for (const part of decode(match[1]).matchAll(/family=([^&]+)/g)) decodeURIComponent(part[1].replace(/%(?![0-9a-f]{2})/gi, '')).split('|').forEach((name) => add(name, 10));
+  for (const match of html.matchAll(/font-family\s*:\s*([^;}"<]+)/gi)) add(match[1].split(',')[0], 1);
+  return [...counts.entries()].sort((a, b) => b[1] - a[1]).slice(0, 6).map(([name]) => name);
 }
 
 function logoCandidates(html, base) {
@@ -149,7 +162,7 @@ async function readSite(rawUrl) {
     url: home.url, title, description: meta(home.html, ['description', 'og:description']),
     image: absolute(meta(home.html, ['og:image']), home.url),
     colors: colorCandidates(home.html + (aboutPage?.html || '')), logos: logoCandidates(home.html, home.url),
-    social: socialLinks(home.html), homeText: pageText(home.html), aboutText: aboutPage ? pageText(aboutPage.html).slice(0, 5000) : '', aboutUrl: aboutPage?.url || ''
+    fonts: fontCandidates(home.html + (aboutPage?.html || '')), social: socialLinks(home.html), homeText: pageText(home.html), aboutText: aboutPage ? pageText(aboutPage.html).slice(0, 5000) : '', aboutUrl: aboutPage?.url || ''
   };
 }
 
@@ -164,7 +177,7 @@ async function brandFromSite({ url, clientName }) {
     betas: ['server-side-fallback-2026-07-01'], fallbacks: 'default',
     output_config: { effort: 'low', format: { type: 'json_schema', schema: SCHEMA } },
     system: 'You help a social media manager set up a brand kit for a client from the client’s own website. Base everything on what the site says and how it says it. Write the voice guidance as practical instructions for writing their social posts. Don’t invent facts, awards, or claims. Pick colors and the logo only from the candidates given.',
-    messages: [{ role: 'user', content: `Client name in SignalDesk: ${clientName || '(not given)'}\nWebsite: ${site.url}\nPage title: ${site.title}\nMeta description: ${site.description}\n\nColor candidates (most used first): ${site.colors.join(', ') || 'none'}\nLogo candidates: ${site.logos.join(' ') || 'none'}\n\nHomepage text:\n${site.homeText}\n${site.aboutText ? `\nAbout page (${site.aboutUrl}):\n${site.aboutText}` : ''}` }]
+    messages: [{ role: 'user', content: `Client name in SignalDesk: ${clientName || '(not given)'}\nWebsite: ${site.url}\nPage title: ${site.title}\nMeta description: ${site.description}\n\nColor candidates (most used first): ${site.colors.join(', ') || 'none'}\nFonts found (most used first): ${site.fonts.join(', ') || 'none'}\nLogo candidates: ${site.logos.join(' ') || 'none'}\n\nHomepage text:\n${site.homeText}\n${site.aboutText ? `\nAbout page (${site.aboutUrl}):\n${site.aboutText}` : ''}` }]
   });
   if (response.stop_reason === 'refusal') throw httpError(422, 'The AI couldn’t draft a brand kit from this site.');
   const text = response.content.find((block) => block.type === 'text')?.text || '{}';
@@ -173,6 +186,7 @@ async function brandFromSite({ url, clientName }) {
   const tag = (value) => { const clean = String(value || '').replace(/[^\p{L}\p{N}_]/gu, ''); return clean ? `#${clean}` : ''; };
   return {
     site: { url: site.url, title: site.title, aboutUrl: site.aboutUrl, image: site.image },
+    headingFont: FONTS[draft.headingFont] ? draft.headingFont : '', bodyFont: FONTS[draft.bodyFont] ? draft.bodyFont : '', emailStyle: STYLES[draft.emailStyle] ? draft.emailStyle : '',
     description: String(draft.description || '').slice(0, 400),
     voice: [String(draft.voice || '').trim(), draft.audience ? `Audience: ${String(draft.audience).trim()}` : '', draft.contentPillars?.length ? `Recurring topics: ${draft.contentPillars.slice(0, 5).join('; ')}.` : ''].filter(Boolean).join('\n\n').slice(0, 1500),
     requiredHashtags: [...new Set((draft.requiredHashtags || []).map(tag).filter(Boolean))].slice(0, 2).join(' '),

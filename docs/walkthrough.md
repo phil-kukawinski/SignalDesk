@@ -176,7 +176,7 @@ The brand kit opens after you add a client. You can also open it any time from t
   - **Print** saves the visible range as a PDF.
 - **Approvals:** posts from members with the User role wait here for an admin to approve.
 - **Email** (left menu): design an email from blocks or paste your own HTML.
-  1. **New email:** pick a client and a starting point. The footer, colors, and platform carry over from that client's last email.
+  1. **New email:** pick a client and a starting point. The logo, colors, fonts, and layout come from the client's brand kit. The footer and platform carry over from their last email. **Look → Match the brand kit** updates an email you already started.
   2. **Design:** it saves as you go. The list beside the preview says what to fix, like a missing mailing address.
   3. **Send to client for approval:** it shows on their review link beside their posts. Changing an approved email undoes the approval.
   4. **Export:** copy or download it for Mailchimp, Brevo, Resend, or another platform, with that platform's unsubscribe code. Always send yourself a test and click Unsubscribe first.
