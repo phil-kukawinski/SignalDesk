@@ -136,13 +136,26 @@ module.exports = async function handler(req, res) {
         pinned: memos.filter((memo) => !memo.date).map(({ id, text }) => ({ id, text })),
         dated: memos.filter((memo) => memo.date).flatMap((memo) => memoOccurrences(memo, from, to, 40).map((date) => ({ id: memo.id, text: memo.text, date }))).sort((a, b) => a.date.localeCompare(b.date)).slice(0, 100)
       };
+      // Emails with the client: shown as the recipient would see them, with sample values. Quietly none until the database update.
+      const emailQuery = new URLSearchParams({ select: 'id,title,subject,preheader,doc,status,client_status,scheduled_for,campaign,updated_at', workspace_id: `eq.${link.workspace_id}`, client_id: `eq.${link.client_id}`, status: 'in.(review,approved)', deleted_at: 'is.null', order: 'scheduled_for.asc', limit: '20' });
+      if (campaign) emailQuery.set('campaign', `eq.${campaign}`);
+      emailQuery.append('scheduled_for', `gte.${new Date(now - 86400000).toISOString()}`);
+      emailQuery.append('scheduled_for', `lte.${new Date(now + (campaign ? CAMPAIGN_LOOKAHEAD_DAYS : LOOKAHEAD_DAYS) * 86400000).toISOString()}`);
+      const emailRows = await databaseRequest(`emails?${emailQuery}`).catch(() => []) || [];
+      const { listEmailNotes } = require('./_lib/emails'), { renderEmail } = require('../js/email-render.js');
+      const emailNotes = (await listEmailNotes(link.workspace_id, emailRows.map((row) => row.id)).catch(() => [])).filter((note) => note.kind === 'client' || note.clientVisible);
+      const emailItems = emailRows.map((row) => ({
+        kind: 'email', id: row.id, title: row.title, subject: row.subject, preheader: row.preheader, html: renderEmail(row, 'preview'), version: row.updated_at,
+        scheduledFor: row.scheduled_for, status: row.status === 'review' ? 'waiting' : 'scheduled', clientStatus: row.client_status, campaign: row.campaign || '', versions: [],
+        notes: emailNotes.filter((note) => note.emailId === row.id).map(({ author, body: text, decision, at, kind }) => ({ author, body: text, decision, at, ...(kind === 'team' ? { team: true } : {}) }))
+      }));
       return send(res, 200, {
         client: { name: client.name, language: ['es', 'fr'].includes(client.language) ? client.language : 'en', initials: client.initials, color: client.brand?.colors?.[0] || client.text || '#5b8db8', logo: /^https:\/\//.test(client.brand?.logo || '') ? client.brand.logo : '' },
         workspace: state.settings?.name || 'SignalDesk',
         // Links set to never expire are stored with the year 9999.
         expiresAt: new Date(link.expires_at).getUTCFullYear() >= 9999 ? null : link.expires_at,
         campaign,
-        posts: rows.map((row) => publicPost(row, notes)),
+        posts: [...rows.map((row) => publicPost(row, notes)), ...emailItems].sort((a, b) => Date.parse(a.scheduledFor) - Date.parse(b.scheduledFor)),
         memos: memoList
       });
     }
@@ -245,6 +258,12 @@ module.exports = async function handler(req, res) {
       const ids = [...new Set(notes.map((item) => item.post_id))];
       const postRows = ids.length ? await databaseRequest(`scheduled_posts?id=in.(${ids.join(',')})&client_id=eq.${encodeURIComponent(link.client_id)}&select=id,title,scheduled_for`) || [] : [];
       const postsById = new Map(postRows.map((item) => [item.id, item]));
+      // Emails count in the same summary.
+      const emailNotes = await databaseRequest(`email_notes?workspace_id=eq.${link.workspace_id}&author_kind=eq.client&created_at=gt.${encodeURIComponent(since)}&select=email_id,author_name,body,decision,created_at&order=created_at.asc&limit=500`).catch(() => []) || [];
+      const emailIds = [...new Set(emailNotes.map((item) => item.email_id))];
+      const emailRows = emailIds.length ? await databaseRequest(`emails?id=in.(${emailIds.join(',')})&client_id=eq.${encodeURIComponent(link.client_id)}&select=id,title,scheduled_for`).catch(() => []) || [] : [];
+      emailRows.forEach((item) => postsById.set(item.id, { ...item, title: `Email: ${item.title}` }));
+      notes.push(...emailNotes.map((item) => ({ ...item, post_id: item.email_id })));
       const summary = reviewSummary(notes.filter((item) => postsById.has(item.post_id)), postsById);
       if (!summary.total && !note) return send(res, 400, { error: 'Nothing new to send yet. Approve a post, ask for changes, or leave a comment first.' });
       const timeZone = require('./_lib/core').clientTimeZone(state, client.id);
@@ -264,6 +283,28 @@ module.exports = async function handler(req, res) {
       });
       await databaseRequest(`review_links?id=eq.${link.id}`, { method: 'PATCH', headers: { prefer: 'return=minimal' }, body: JSON.stringify({ finished_at: new Date().toISOString() }) }).catch(() => {});
       return send(res, 200, { ok: true, ...Object.fromEntries(['changes', 'comments', 'approved'].map((key) => [key, summary[key].length])) });
+    }
+
+    // Approving, asking for changes, or commenting on an email.
+    if (body.kind === 'email' && (body.action === 'decide' || body.action === 'comment')) {
+      const { addEmailNote } = require('./_lib/emails');
+      const id = String(body.postId || '');
+      const [email] = /^[0-9a-f-]{36}$/i.test(id) ? await databaseRequest(`emails?workspace_id=eq.${link.workspace_id}&client_id=eq.${encodeURIComponent(link.client_id)}&id=eq.${id}&status=in.(review,approved)&deleted_at=is.null&select=id,title,status,updated_at`) || [] : [];
+      if (!email) return send(res, 404, { error: 'This email has already gone out or was removed.' });
+      const deciding = body.action === 'decide', approved = body.decision === 'approved';
+      if (deciding && !['approved', 'changes_requested'].includes(body.decision)) return send(res, 400, { error: 'Choose approve or request changes.' });
+      if (!(deciding && approved) && !comment) return send(res, 400, { error: deciding ? 'Say what should change.' : 'Write a comment first.' });
+      if (deciding) {
+        // Only the version the client was looking at can be approved.
+        const decided = await databaseRequest(`emails?id=eq.${email.id}&updated_at=eq.${encodeURIComponent(String(body.version || ''))}`, { method: 'PATCH', headers: { prefer: 'return=representation' }, body: JSON.stringify({ client_status: approved ? 'approved' : 'changes_requested', status: approved ? 'approved' : 'review' }) }).catch(() => []);
+        if (!decided?.length) return send(res, 409, { error: 'This email was just updated. Reload the page to see the new version.' });
+      }
+      await addEmailNote({ workspaceId: link.workspace_id, emailId: email.id, authorName: name, kind: 'client', body: comment, decision: deciding ? body.decision : null });
+      await notify({
+        workspaceId: link.workspace_id, audience: 'admins', type: deciding ? 'client_review' : 'client_comment', category: 'approvals', level: deciding ? (approved ? 'good' : 'attention') : null,
+        title: `${client.name} ${deciding ? (approved ? 'approved' : 'asked for changes to') : 'commented on'} the email “${email.title}”`, body: `${name}${comment ? `: ${comment.slice(0, 200)}` : ''}`, view: 'emails', data: { emailId: email.id }
+      });
+      return send(res, 200, { ok: true, released: false });
     }
 
     const post = await reviewablePost(link, body.postId);

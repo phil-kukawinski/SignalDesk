@@ -1,12 +1,12 @@
 // A short "New in SignalDesk" note on Home, shown once per device after an update, so people notice
 // what changed without a tour. Bump WHATS_NEW.id when the list changes. Brand-new people skip it:
 // they get the welcome tour instead.
-const WHATS_NEW={id:'2026-12-03',items:[
+const WHATS_NEW={id:'2026-12-email',items:[
+  'New: Email. Design email campaigns, get the client’s approval on their review link, and export them to Mailchimp, Brevo, Resend, or another platform.',
   'Client pages and reports now come in French (Canadian) as well as Spanish: Brand kit → Language on client pages.',
   'Clients can now Finalize review on their review link, and admins get one email summing up everything they approved, changed, or commented on.',
   'Leave notes on a client’s review page (client card → Review link): pinned notes, dated or repeating reminders with an optional email, and post notes the client can see.',
-  'Social Inbox now has direct messages from each client’s Facebook Page and Instagram, one client at a time. Mark a conversation done once it’s handled.',
-  'Analytics has What works and a Compare tab, and client reports download as a PDF.'
+  'Social Inbox now has direct messages from each client’s Facebook Page and Instagram, one client at a time. Mark a conversation done once it’s handled.'
 ]};
 const WHATS_NEW_KEY='signaldesk-whats-new-seen';
 function whatsNewSeen(){try{return localStorage.getItem(WHATS_NEW_KEY)===WHATS_NEW.id;}catch{return true;}}

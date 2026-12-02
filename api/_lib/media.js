@@ -42,19 +42,22 @@ function collectPaths(value, into) {
 
 async function referencedPaths(keepSince) {
   const used = new Set();
-  const [posts, drafts, sharedDrafts, states, uploads] = await Promise.all([
+  const [posts, drafts, sharedDrafts, states, uploads, emails] = await Promise.all([
     databaseRequest(`scheduled_posts?or=(status.in.(pending_approval,scheduled,publishing),updated_at.gte.${keepSince})&select=content`),
     databaseRequest('user_drafts?select=draft,saved'),
     databaseRequest('saved_drafts?select=draft'),
     databaseRequest('workspace_state?select=state'),
-    databaseRequest('client_uploads?select=path').catch(() => [])
+    databaseRequest('client_uploads?select=path').catch(() => []),
+    // Deleted emails count too: an exported email's pictures may be in people's inboxes.
+    databaseRequest('emails?select=doc')
   ]);
-  if (!Array.isArray(posts) || !Array.isArray(drafts) || !Array.isArray(sharedDrafts) || !Array.isArray(states)) throw new Error('Could not read media references.');
+  if (!Array.isArray(emails) || !Array.isArray(posts) || !Array.isArray(drafts) || !Array.isArray(sharedDrafts) || !Array.isArray(states)) throw new Error('Could not read media references.');
   (uploads || []).forEach((row) => used.add(row.path));
   posts.forEach((row) => collectPaths(row.content, used));
   drafts.forEach((row) => { collectPaths(row.draft, used); collectPaths(row.saved, used); });
   sharedDrafts.forEach((row) => collectPaths(row.draft, used));
   states.forEach((row) => collectPaths(row.state, used));
+  emails.forEach((row) => collectPaths(row.doc, used));
   return used;
 }
 
@@ -122,14 +125,15 @@ async function workspaceStorage(workspaceId) {
 // What each of a workspace's files is used for. Scheduled posts, drafts, the Content Library, and
 // brand kits are protected: Free up space can't delete those files.
 async function workspaceFileUses(workspaceId) {
-  const [posts, members, sharedDrafts, states, uploads] = await Promise.all([
+  const [posts, members, sharedDrafts, states, uploads, emails] = await Promise.all([
     databaseRequest(`scheduled_posts?workspace_id=eq.${workspaceId}&select=status,content&order=scheduled_for.desc&limit=3000`),
     databaseRequest(`workspace_members?workspace_id=eq.${workspaceId}&select=user_id`),
     databaseRequest(`saved_drafts?workspace_id=eq.${workspaceId}&select=draft`),
     databaseRequest(`workspace_state?workspace_id=eq.${workspaceId}&select=state`),
-    databaseRequest(`client_uploads?workspace_id=eq.${workspaceId}&select=path`).catch(() => [])
+    databaseRequest(`client_uploads?workspace_id=eq.${workspaceId}&select=path`).catch(() => []),
+    databaseRequest(`emails?workspace_id=eq.${workspaceId}&select=doc`)
   ]);
-  if (![posts, members, sharedDrafts, states].every(Array.isArray)) throw new Error('Could not read what uses these files.');
+  if (![emails, posts, members, sharedDrafts, states].every(Array.isArray)) throw new Error('Could not read what uses these files.');
   const drafts = members.length ? await databaseRequest(`user_drafts?user_id=in.(${members.map((row) => row.user_id).join(',')})&select=draft,saved`) : [];
   if (!Array.isArray(drafts)) throw new Error('Could not read drafts.');
   const uses = new Map();
@@ -145,6 +149,7 @@ async function workspaceFileUses(workspaceId) {
   posts.forEach((row) => mark(found(row.content), label[row.status] || 'Published post', ['Scheduled post', 'Post that failed'].includes(label[row.status])));
   drafts.forEach((row) => { mark(found(row.draft), 'Draft', true); mark(found(row.saved), 'Draft', true); });
   sharedDrafts.forEach((row) => mark(found(row.draft), 'Draft', true));
+  emails.forEach((row) => mark(found(row.doc), 'Email', true));
   states.forEach((row) => {
     const { library, ...rest } = row.state || {};
     mark(found(library), 'Content Library', true);

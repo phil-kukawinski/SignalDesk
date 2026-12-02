@@ -4,7 +4,7 @@
   const hash = new URLSearchParams(location.hash.slice(1)), token = hash.get('t') || '', campaign = hash.get('campaign') || '';
   const NAME_KEY = 'signaldesk-review-name';
   let posts = [], filter = 'upcoming', approveArmed = false;
-  const approvable = () => posts.filter((post) => !post.clientStatus);
+  const approvable = () => posts.filter((post) => !post.clientStatus && post.kind !== 'email');
   const BATCH = 25;
   const escapeHtml = (value) => String(value ?? '').replace(/[&<>"']/g, (char) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[char]));
   const toast = (message) => { const el = $('#review-toast'); el.textContent = message; el.classList.add('show'); clearTimeout(toast.timer); toast.timer = setTimeout(() => el.classList.remove('show'), 3200); };
@@ -139,14 +139,23 @@
         ? `<li class="team-note"><span class="team-label">From the team</span><b>${escapeHtml(note.author)}</b><span class="team-body">${escapeHtml(note.body)}</span></li>`
         : `<li><b>${escapeHtml(note.author)}</b> ${note.decision === 'approved' ? 'approved' : note.decision === 'changes_requested' ? 'asked for changes' : 'commented'}${note.body ? `: ${escapeHtml(note.body)}` : ''}</li>`)).join('');
       return `<article class="review-card" data-post="${escapeHtml(post.id)}">
-        <div class="review-card-head"><div><h2>${escapeHtml(post.title || 'Untitled post')}</h2><time>${escapeHtml(when)}${post.campaign ? ` · ${escapeHtml(post.campaign)}` : ''}</time></div>${chip(post)}</div>
-        <div class="review-tabs" role="tablist">${post.versions.map((version, index) => `<button type="button" role="tab" class="${index ? '' : 'active'}" data-version="${index}">${escapeHtml(version.label)}</button>`).join('')}</div>
-        <div class="review-version">${post.versions[0] ? versionHtml(post.versions[0]) : ''}</div>
+        <div class="review-card-head"><div>${post.kind === 'email' ? '<span class="review-kind">Email</span>' : ''}<h2>${escapeHtml(post.title || 'Untitled post')}</h2><time>${escapeHtml(when)}${post.campaign ? ` · ${escapeHtml(post.campaign)}` : ''}</time></div>${chip(post)}</div>
+        ${post.kind === 'email' ? emailHtml(post) : `<div class="review-tabs" role="tablist">${post.versions.map((version, index) => `<button type="button" role="tab" class="${index ? '' : 'active'}" data-version="${index}">${escapeHtml(version.label)}</button>`).join('')}</div>
+        <div class="review-version">${post.versions[0] ? versionHtml(post.versions[0]) : ''}</div>`}
         ${notes ? `<ul class="review-notes">${notes}</ul>` : ''}
         <div class="review-actions"><textarea placeholder="Comments or requested changes (optional for approval)" maxlength="2000" aria-label="Comment"></textarea>
           <div class="review-buttons">${isApproved(post) ? '' : '<button type="button" class="approve" data-decision="approved">✓ Approve</button>'}<button type="button" data-decision="changes_requested">Request changes</button><button type="button" data-comment>Comment only</button></div></div>
       </article>`;
     }).join('');
+    // Emails go in a sandboxed frame: no scripts or forms, and links open in a new tab.
+    list.querySelectorAll('iframe[data-email]').forEach((frame) => {
+      const item = posts.find((post) => post.id === frame.dataset.email);
+      frame.addEventListener('load', () => { try { frame.style.height = `${Math.min(6000, frame.contentDocument.documentElement.scrollHeight + 4)}px`; } catch { /* keeps its default height */ } });
+      frame.srcdoc = item.html;
+    });
+  }
+  function emailHtml(post) {
+    return `<div class="review-email"><p class="review-email-line"><b>Subject</b> <span>${escapeHtml(post.subject)}</span></p>${post.preheader ? `<p class="review-email-line"><b>Preview text</b> <span>${escapeHtml(post.preheader)}</span></p>` : ''}<iframe data-email="${escapeHtml(post.id)}" title="Email preview" sandbox="allow-same-origin allow-popups allow-popups-to-escape-sandbox"></iframe></div>`;
   }
 
   document.addEventListener('click', async (event) => {
@@ -179,11 +188,11 @@
     buttons.forEach((item) => { item.disabled = true; });
     try {
       if (button.dataset.decision) {
-        const result = await api({ action: 'decide', postId: post.id, decision: button.dataset.decision, name, comment });
+        const result = await api({ action: 'decide', postId: post.id, decision: button.dataset.decision, name, comment, ...(post.kind ? { kind: post.kind, version: post.version } : {}) });
         post.clientStatus = button.dataset.decision;
         toast(button.dataset.decision === 'approved' ? (result.released ? 'Approved. It’s now scheduled.' : 'Approved. Thank you!') : 'Sent to the team. Thank you!');
       } else {
-        await api({ action: 'comment', postId: post.id, name, comment });
+        await api({ action: 'comment', postId: post.id, name, comment, ...(post.kind ? { kind: post.kind } : {}) });
         toast('Comment sent.');
       }
       post.notes.push({ author: name, body: comment, decision: button.dataset.decision || null });
@@ -262,8 +271,9 @@
       if (data.client.logo) logo.style.backgroundImage = `url("${data.client.logo.replace(/"/g, '%22')}")`;
       else logo.textContent = data.client.initials || data.client.name.slice(0, 2);
       if (/^#[0-9a-f]{6}$/i.test(data.client.color)) logo.style.backgroundColor = data.client.color;
+      const mail = posts.filter((post) => post.kind === 'email').length, social = posts.length - mail;
       const waiting = posts.filter((post) => post.status === 'waiting' && post.clientStatus !== 'approved').length;
-      $('#review-intro').textContent = `${data.campaign ? `${data.campaign}: ` : ''}${posts.length} upcoming post${posts.length === 1 ? '' : 's'}${data.campaign ? '' : ' in the next 60 days'}${waiting ? `, ${waiting} waiting for your approval` : ''}.${data.expiresAt ? ` This link works until ${new Date(data.expiresAt).toLocaleDateString(undefined, { month: 'long', day: 'numeric' })}.` : ''}`;
+      $('#review-intro').textContent = `${data.campaign ? `${data.campaign}: ` : ''}${social} upcoming post${social === 1 ? '' : 's'}${mail ? ` and ${mail} email${mail === 1 ? '' : 's'}` : ''}${data.campaign ? '' : ' in the next 60 days'}${waiting ? `, ${waiting} waiting for your approval` : ''}.${data.expiresAt ? ` This link works until ${new Date(data.expiresAt).toLocaleDateString(undefined, { month: 'long', day: 'numeric' })}.` : ''}`;
       $('#review-filter').hidden = !posts.length;
       renderPinned();
       render();

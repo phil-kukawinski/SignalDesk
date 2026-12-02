@@ -42,6 +42,7 @@ insert into scheduled_posts (id, workspace_id, client_id, title, status, schedul
   values ('${POST_A}','${WA}','shared','${SECRET}','pending_approval','${later}','{"text":"${SECRET}"}','{}','${A}');
 insert into publish_jobs (id, post_id, workspace_id, client_id, platform, provider, run_at) values ('${JOB_A}','${POST_A}','${WA}','shared','facebook','manual','${later}');
 insert into post_notes (post_id, workspace_id, author_name, author_kind, body) values ('${POST_A}','${WA}','A','team','${SECRET} note');
+insert into emails (id, workspace_id, client_id, title, subject) values ('a7777777-7777-4777-8777-777777777777','${WA}','shared','${SECRET}','${SECRET}');
 insert into autopilot_feeds (id, workspace_id, client_id, url, platforms) values ('${FEED_A}','${WA}','shared','https://a.example/feed','{facebook}');
 insert into review_links (id, workspace_id, client_id, token_hash, expires_at) values ('${LINK_A}','${WA}','shared','hash-a', now() + interval '30 days');
 insert into saved_drafts (workspace_id, id, draft) values ('${WA}','draft-a','{"draft":"${SECRET}"}');
@@ -55,6 +56,7 @@ const snapshot = async () => JSON.stringify({
   job: await q(`select status, run_at from publish_jobs where id=$1`, [JOB_A]),
   notes: await q(`select count(*)::int n from post_notes where workspace_id=$1`, [WA]),
   history: await q(`select count(*)::int n from post_history where workspace_id=$1`, [WA]),
+  emails: await q(`select title, status, deleted_at from emails`),
   feed: await q(`select count(*)::int n from autopilot_feeds where id=$1`, [FEED_A]),
   link: await q(`select revoked_at from review_links where id=$1`, [LINK_A]),
   state: await q(`select state from workspace_state where workspace_id=$1`, [WA]),
@@ -152,6 +154,8 @@ const attempts = [
   { action: 'manual-done', jobId: JOB_A, url: 'https://example.com/x' },
   { action: 'job-comments', jobId: JOB_A },
   { action: 'comment-state', jobId: JOB_A, commentId: 'c1', done: true },
+  ...['email-save', 'email-status', 'email-delete', 'email-exported', 'email-notes', 'email-note'].map((action) => ({ action, id: 'a7777777-7777-4777-8777-777777777777', status: 'approved', title: 'planted', body: 'planted' })),
+  { action: 'emails' },
   { action: 'feed-delete', id: FEED_A },
   { action: 'revoke-review-link', id: LINK_A },
   { action: 'export' },

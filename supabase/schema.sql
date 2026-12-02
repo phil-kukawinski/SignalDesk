@@ -1569,3 +1569,48 @@ alter table public.review_links add column if not exists finished_at timestamptz
 -- December 2026: a team note on a post can be shown to the client on their review link ("Show to client").
 -- Other team notes stay internal.
 alter table public.post_notes add column if not exists client_visible boolean not null default false;
+
+-- December 2026: email campaigns. Designed and approved in SignalDesk, then exported to the client's own
+-- sending platform. Only the server reads or writes these. An exported email's row stays after deletion
+-- (deleted_at), because its pictures may be in people's inboxes.
+create table if not exists public.emails (
+  id uuid primary key default gen_random_uuid(),
+  workspace_id uuid not null references public.workspaces (id) on delete cascade,
+  client_id text not null,
+  title text not null default '',
+  subject text not null default '',
+  preheader text not null default '',
+  doc jsonb not null default '{}'::jsonb,
+  status text not null default 'draft' check (status in ('draft', 'review', 'approved', 'done')),
+  client_status text check (client_status in ('approved', 'changes_requested')),
+  scheduled_for timestamptz,
+  campaign text,
+  platform text not null default 'mailchimp' check (platform in ('mailchimp', 'brevo', 'resend', 'other')),
+  exported_at timestamptz,
+  due_notified_at timestamptz,
+  deleted_at timestamptz,
+  created_by uuid references auth.users (id) on delete set null,
+  created_at timestamptz not null default now(),
+  updated_at timestamptz not null default now()
+);
+create index if not exists emails_workspace_idx on public.emails (workspace_id, client_id);
+alter table public.emails enable row level security;
+revoke all on public.emails from anon, authenticated;
+grant all on public.emails to service_role;
+
+create table if not exists public.email_notes (
+  id uuid primary key default gen_random_uuid(),
+  email_id uuid not null references public.emails (id) on delete cascade,
+  workspace_id uuid not null references public.workspaces (id) on delete cascade,
+  author_id uuid references auth.users (id) on delete set null,
+  author_name text not null,
+  author_kind text not null check (author_kind in ('team', 'client')),
+  body text not null default '',
+  decision text check (decision in ('approved', 'changes_requested')),
+  client_visible boolean not null default false,
+  created_at timestamptz not null default now()
+);
+create index if not exists email_notes_email_idx on public.email_notes (email_id, created_at);
+alter table public.email_notes enable row level security;
+revoke all on public.email_notes from anon, authenticated;
+grant all on public.email_notes to service_role;

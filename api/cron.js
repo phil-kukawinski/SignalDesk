@@ -54,6 +54,7 @@ module.exports = async function handler(req, res) {
     const trials = await processTrialReminders().catch((error) => ({ error: error.message }));
     const clientReports = await processClientReports({ encryptionKey }).catch((error) => ({ error: error.message }));
     const reviewReminders = await require('./_lib/reminders').processReviewReminders({ encryptionKey }).catch((error) => ({ error: error.message }));
+    const emailReminders = await require('./_lib/emails').processEmailReminders().catch((error) => ({ error: error.message }));
     const memoReminders = await require('./_lib/reminders').processMemoReminders({ encryptionKey }).catch((error) => ({ error: error.message }));
     const planning = await processPlanningReminders().catch((error) => ({ error: error.message }));
     // "What to post next" notes take a while to write, so only when this run has time to spare.
@@ -87,7 +88,7 @@ module.exports = async function handler(req, res) {
     const platformAlert = await alertPlatformAdmins({ lastAlert: await lastWorkerRun('platform-alert') }).catch((error) => ({ error: error.message }));
     if (platformAlert.sent) await recordWorkerRun('platform-alert', platformAlert);
     await recordWorkerRun('worker', { feeds: feeds.length });
-    return send(res, 200, { memoReminders, weekAhead, credits, trials, backupCheck, weeklyCheck, publishing, comments, connections, postsAtRisk, metrics, accountSync, evergreen, feeds: feeds.length, created: feeds.reduce((sum, feed) => sum + feed.created, 0), reports, digests, clientReports, reviewReminders, planning, planningNotes, backup, media, health });
+    return send(res, 200, { emailReminders, memoReminders, weekAhead, credits, trials, backupCheck, weeklyCheck, publishing, comments, connections, postsAtRisk, metrics, accountSync, evergreen, feeds: feeds.length, created: feeds.reduce((sum, feed) => sum + feed.created, 0), reports, digests, clientReports, reviewReminders, planning, planningNotes, backup, media, health });
   } catch (error) {
     console.error('Scheduled run failed:', error.message);
     await recordAppError(`api/cron${only ? `?only=${only}` : ''}`, error);

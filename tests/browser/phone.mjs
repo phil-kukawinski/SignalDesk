@@ -3,7 +3,7 @@
 import fs from 'node:fs';
 const out = process.env.SHOTS || new URL('.', import.meta.url).pathname;
 const stub = fs.readFileSync(new URL('../fixtures/workspace-stub.js', import.meta.url), 'utf8');
-const VIEWS = ['overview', 'calendar', 'composer', 'campaigns', 'library', 'approvals', 'inbox', 'analytics', 'clients', 'social-accounts', 'settings'];
+const VIEWS = ['overview', 'calendar', 'composer', 'campaigns', 'emails', 'library', 'approvals', 'inbox', 'analytics', 'clients', 'social-accounts', 'settings'];
 export default async ({ send, evaluate, wait, log, sampleData }) => {
   await send('Network.setBlockedURLs', { urls: ['*supabase.co*'] });
   await send('Emulation.setDeviceMetricsOverride', { width: 390, height: 844, deviceScaleFactor: 2, mobile: true });

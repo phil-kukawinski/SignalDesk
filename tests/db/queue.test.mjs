@@ -956,6 +956,50 @@ assert.ok(!JSON.stringify(r.payload).includes('created_by'));
   await db.exec(`delete from post_notes where client_visible`);
 }
 
+// Emails: saved, sent to the client, approved in the version they saw, and reset when changed afterward.
+{
+  const soon = new Date(Date.now() + 20 * 3600000).toISOString();
+  const doc = { blocks: [{ type: 'text', text: 'Hello' }, { type: 'image', image: 'https://sb.test/storage/v1/object/public/social-media/u1/email-pic.jpg' }], footer: { address: '1 Main' } };
+  assert.equal((await call({ action: 'emails' }, 'user')).status, 403, 'admins only');
+  assert.ok((await call({ action: 'email-save', clientId: 'nope', title: 'x' })).status >= 400, 'the client must be in the workspace');
+  r = await call({ action: 'email-save', clientId: 'pk-works', title: 'December', subject: 'News', doc });
+  assert.equal(r.status, 200, JSON.stringify(r.payload));
+  let email = r.payload.email;
+  assert.equal((await call({ action: 'email-status', id: email.id, status: 'review' })).status, 400, 'needs a date');
+  const old = email.updatedAt;
+  r = await call({ action: 'email-save', ...email, scheduledFor: soon }); email = r.payload.email;
+  assert.equal(r.status, 200, JSON.stringify(r.payload));
+  assert.equal((await call({ action: 'email-save', ...email, updatedAt: old, title: 'Stale' })).status, 409, 'an older copy can’t overwrite a newer one');
+  const inReview = async () => (await reviewCall({ token: reviewToken, action: 'load' })).payload.posts.filter((item) => item.kind === 'email');
+  assert.equal((await inReview()).length, 0, 'drafts stay private');
+  r = await call({ action: 'email-status', id: email.id, status: 'review' }); email = r.payload.email;
+  await call({ action: 'email-note', id: email.id, body: 'internal only' });
+  await call({ action: 'email-note', id: email.id, body: 'Is 10 AM OK?', clientVisible: true });
+  let [shown] = await inReview();
+  assert.match(shown.html, /Hello/);
+  assert.deepEqual(shown.notes.map((note) => [note.body, note.team]), [['Is 10 AM OK?', true]]);
+  const decide = (decision, comment = '', version = shown.version) => reviewCall({ token: reviewToken, action: 'decide', kind: 'email', postId: email.id, decision, comment, version, name: 'Dana' });
+  assert.equal((await decide('changes_requested')).status, 400, 'changes need a reason');
+  assert.equal((await decide('approved', '', '2020-01-01T00:00:00Z')).status, 409, 'only the version they saw');
+  assert.equal((await decide('approved')).status, 200);
+  email = (await call({ action: 'emails' })).payload.emails[0];
+  assert.deepEqual([email.status, email.clientStatus], ['approved', 'approved']);
+  r = await call({ action: 'email-save', ...email, title: 'Renamed' }); email = r.payload.email;
+  assert.equal(email.status, 'approved', 'a new internal name keeps the approval');
+  r = await call({ action: 'email-save', ...email, subject: 'Other news' }); email = r.payload.email;
+  assert.deepEqual([email.status, email.clientStatus], ['draft', null], 'changing it undoes the approval');
+  r = await call({ action: 'email-status', id: email.id, status: 'approved' });
+  const { processEmailReminders } = require(`${ROOT}/api/_lib/emails.js`);
+  assert.deepEqual([(await processEmailReminders()).reminded, (await processEmailReminders()).reminded], [1, 0], 'one reminder the day before');
+  // An exported email's pictures are kept even after it's deleted.
+  await call({ action: 'email-exported', id: email.id });
+  assert.equal((await call({ action: 'email-delete', id: email.id })).status, 200);
+  assert.equal((await call({ action: 'emails' })).payload.emails.length, 0);
+  const { referencedPaths } = require(`${ROOT}/api/_lib/media.js`);
+  assert.ok((await referencedPaths(new Date().toISOString())).has('u1/email-pic.jpg'));
+  await db.exec(`delete from emails; delete from notifications where title like '%email%' or type = 'email_due'`);
+}
+
 // Renaming a campaign: scheduled and published posts, its drafts, and its review links all follow.
 {
   const soon = new Date(Date.now() + 3 * 86400000).toISOString();

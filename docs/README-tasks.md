@@ -14,7 +14,8 @@ Copy-ready answers and screencast scripts for the reviews are in [app-review.md]
 - [ ] **New: send the usage export after the November 17 trend scan,** to confirm what a 6-search scan costs.
 - [x] **New: delete the old `signaldesk` Anthropic key.** Done November 12; `signaldesk-new` is the only key.
 
-- [ ] **New: run the database update again.** Same steps as the December 1 update below. It adds the **Show to client** option for notes on posts. Until it's run, notes can't be shown to clients (everything else works).
+- [ ] **New: run the database update for Email.** Same steps as the December 1 update below. Until it's run, the Email page won't load and old unused files aren't cleaned up.
+- [x] **Run the database update for notes clients can see. Done December 3.** Same steps as the December 1 update below. It adds the **Show to client** option for notes on posts. Until it's run, notes can't be shown to clients (everything else works).
 - [x] **Run the database update for Finalize review.** Done December 2.
 - [x] **Run the December 1 database update.** Done December 1. It adds storage limits for when billing is turned on (nothing changes before then) and fixes an ended free trial counting as Pro. Open the [SignalDesk SQL editor](https://supabase.com/dashboard/project/zuckwjjzhrcesrzbfdak/sql/new) (project `zuckwjjzhrcesrzbfdak`), paste all of `supabase/schema.sql`, and click Run. It's safe to run again. Until then, Plan & usage reads storage from the daily count instead of live.
 - [x] **New: check the Supabase region.** Done December 2: the database is in East US (Ohio, `us-east-2`), so the server moved from Washington, D.C. (`iad1`) to Cleveland (`cle1`) in `vercel.json`, next to it.

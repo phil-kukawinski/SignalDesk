@@ -23,7 +23,7 @@ const TYPE_LEVELS = {
   worker_stalled: 'emergency', posts_at_risk: 'emergency',
   publish_failed: 'warning', connection_expired: 'warning', connection_signed_out: 'warning', comment_failed: 'warning', autopilot_error: 'warning',
   publish_unknown: 'attention', connection_expiring: 'attention', manual_due: 'attention', review_overdue: 'attention', approval_requested: 'attention', autopilot_review: 'attention',
-  approval_decided: 'good', client_review: 'good', client_review_done: 'good'
+  approval_decided: 'good', client_review: 'good', client_review_done: 'good', email_due: 'attention'
 };
 const levelFor = (type, level) => (STATUS_LEVELS[level] ? level : TYPE_LEVELS[type] || 'info');
 const levelRank = (level) => LEVEL_ORDER.indexOf(STATUS_LEVELS[level] ? level : 'info');

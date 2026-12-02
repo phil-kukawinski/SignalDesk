@@ -43,7 +43,7 @@ const CLIENT_ACTIONS = new Set([
 // Actions that go through Ayrshare and need its per-client profile.
 const AYRSHARE_ACTIONS = new Set(['connect', 'analytics', 'comments', 'post-comment', 'messages', 'reply']);
 const WORKSPACE_ACTIONS = new Set([
-  'billing', 'billing-checkout', 'billing-portal', 'storage-files', 'storage-delete', 'heard-from', 'report-error', 'connect-credentials', 'client-uploads', 'client-upload-dismiss', 'content-insights', 'compare-periods', 'suggest-reply', 'refresh-post', 'report-summary',
+  'billing', 'billing-checkout', 'billing-portal', 'storage-files', 'storage-delete', 'emails', 'email-save', 'email-status', 'email-delete', 'email-exported', 'email-notes', 'email-note', 'heard-from', 'report-error', 'connect-credentials', 'client-uploads', 'client-upload-dismiss', 'content-insights', 'compare-periods', 'suggest-reply', 'refresh-post', 'report-summary',
   'members', 'invite', 'update-member', 'remove-member', 'remove-invite',
   'autopilot', 'feed-preview', 'feed-save', 'feed-delete', 'feed-hook', 'autopilot-run', 'ig-browse', 'ig-repost',
   'notification-settings', 'top-posts', 'trends', 'trends-refresh', 'check-links', 'proofread', 'best-times',
@@ -343,6 +343,29 @@ async function handleWorkspaceAction(action, body, { user, membership, encryptio
       storageStep: enabled && process.env.STRIPE_PRICE_STORAGE ? require('./_lib/billing').STORAGE_STEP_GB : null,
       usage: { storageBytes: storage?.used || 0, postsToday: (postsToday || []).length, postsThisMonth: (postsMonth || []).length, aiToday: Number(aiToday?.[0]?.last_result?.count) || 0 }
     });
+  }
+  // Email campaigns (admins only; not in USER_ACTIONS).
+  if (action.startsWith('email')) {
+    const emails = require('./_lib/emails');
+    const workspaceId = membership.workspace_id;
+    if (action === 'emails') return send(res, 200, { emails: await emails.listEmails(workspaceId) });
+    if (action === 'email-save') {
+      if (!body.id) await assertClientInWorkspace(workspaceId, body.clientId);
+      return send(res, 200, { email: await emails.saveEmail({ workspaceId, userId: user.id, clientId: body.clientId, body }) });
+    }
+    if (action === 'email-status') return send(res, 200, { email: await emails.setEmailStatus({ workspaceId, id: body.id, status: body.status, admin: membership.role === 'admin' }) });
+    if (action === 'email-delete') {
+      const row = await emails.deleteEmail(workspaceId, body.id);
+      await recordActivity(workspaceId, membership.name, 'email_deleted', { clientId: row.client_id, label: row.title });
+      return send(res, 200, { ok: true });
+    }
+    if (action === 'email-exported') { await emails.markExported(workspaceId, body.id); return send(res, 200, { ok: true }); }
+    const row = await emails.getEmail(workspaceId, body.id);
+    if (action === 'email-notes') return send(res, 200, { notes: await emails.listEmailNotes(workspaceId, [row.id]) });
+    const text = typeof body.body === 'string' ? body.body.trim() : '';
+    if (!text || text.length > 2000) return send(res, 400, { error: 'Write a note up to 2,000 characters.' });
+    await emails.addEmailNote({ workspaceId, emailId: row.id, authorId: user.id, authorName: membership.name, kind: 'team', body: text, clientVisible: body.clientVisible === true });
+    return send(res, 200, { notes: await emails.listEmailNotes(workspaceId, [row.id]) });
   }
   // Settings → Plan & usage → Free up space: files largest first, what uses each, and deleting the unprotected ones.
   if (action === 'storage-files' || action === 'storage-delete') {
@@ -922,7 +945,7 @@ async function handleWorkspaceAction(action, body, { user, membership, encryptio
 
   if (action === 'export') {
     const scope = `workspace_id=eq.${workspaceId}`;
-    const [state, posts, notes, history, connections, links, feeds, bios, activity] = await Promise.all([
+    const [state, posts, notes, history, connections, links, feeds, bios, activity, emailRows] = await Promise.all([
       getWorkspaceState(workspaceId),
       databaseRequest(`scheduled_posts?${scope}&select=*,publish_jobs(id,platform,provider,status,run_at,published_at,external_url,last_error)&order=scheduled_for.asc&limit=5000`),
       databaseRequest(`post_notes?${scope}&select=post_id,author_name,author_kind,body,decision,created_at&limit=10000`),
@@ -931,14 +954,15 @@ async function handleWorkspaceAction(action, body, { user, membership, encryptio
       databaseRequest(`review_links?${scope}&select=client_id,label,created_at,expires_at,revoked_at,last_used_at`),
       databaseRequest(`autopilot_feeds?${scope}&select=*`).then((rows) => (rows || []).map(publicFeed)),
       databaseRequest(`bio_pages?${scope}&select=slug,client_id,enabled`),
-      databaseRequest(`activity_log?${scope}&select=actor_name,action,detail,created_at&order=created_at.desc&limit=20000`).catch(() => [])
+      databaseRequest(`activity_log?${scope}&select=actor_name,action,detail,created_at&order=created_at.desc&limit=20000`).catch(() => []),
+      databaseRequest(`emails?${scope}&deleted_at=is.null&select=client_id,title,subject,preheader,doc,status,client_status,scheduled_for,campaign,platform`).catch(() => [])
     ]);
     // Noted in Activity, so the wrap-up email only suggests a copy when nobody has made one recently.
     await recordActivity(workspaceId, membership.name, 'workspace_exported', { posts: (posts || []).length });
     // Sign-in tokens and link secrets are never exported.
     return send(res, 200, {
       exportedAt: new Date().toISOString(), format: 'signaldesk-export-1',
-      workspace: state, posts: posts || [], notes: notes || [], history: history || [], activity: activity || [], connections: connections || [], reviewLinks: links || [], autopilotFeeds: feeds || [], bioPages: bios || []
+      workspace: state, posts: posts || [], notes: notes || [], history: history || [], activity: activity || [], connections: connections || [], reviewLinks: links || [], autopilotFeeds: feeds || [], bioPages: bios || [], emails: emailRows || []
     });
   }
 

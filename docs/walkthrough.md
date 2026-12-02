@@ -175,6 +175,13 @@ The brand kit opens after you add a client. You can also open it any time from t
   - The gold bands are good times to post: general starter times at first, then based on your own results.
   - **Print** saves the visible range as a PDF.
 - **Approvals:** posts from members with the User role wait here for an admin to approve.
+- **Email** (left menu): design an email from blocks or paste your own HTML.
+  1. **New email:** pick a client and a starting point. The footer, colors, and platform carry over from that client's last email.
+  2. **Design:** it saves as you go. The list beside the preview says what to fix, like a missing mailing address.
+  3. **Send to client for approval:** it shows on their review link beside their posts. Changing an approved email undoes the approval.
+  4. **Export:** copy or download it for Mailchimp, Brevo, Resend, or another platform, with that platform's unsubscribe code. Always send yourself a test and click Unsubscribe first.
+  5. **Mark as scheduled** once it's set up there. Admins get a reminder the day before if it isn't.
+  - SignalDesk doesn't send these emails or keep contact lists. Emails show on the calendar. Admins only.
 - **Client review links** (client card → **Review link**): clients approve or request changes without an account, and can subscribe to a calendar feed. Choose how long a link works, from 7 to 90 days or **No end date**. Any link can be turned off at any time.
   - Approved posts move from Upcoming to the **Approved** tab.
   - **Notes on the review page** (same dialog): pinned notes sit above the posts, for voice, design notes, or questions. Dated notes show among the posts on their date and can repeat (every week, every other week, monthly on a date, or monthly on a weekday like "second Tuesday"), with an optional end date. A dated note can email the client a reminder the day before or that morning, sent to the addresses under Brand kit → Monthly report email with a link to their review page. Notes apply to every review link of that client.
