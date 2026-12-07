@@ -57,14 +57,19 @@ function withDefaults(row) {
 
 // Network colors, matching the charts in SignalDesk.
 const NETWORK_COLORS = { facebook: '#2563eb', facebook_story: '#60a5fa', instagram: '#db2777', instagram_story: '#f472b6', linkedin: '#0d9488', threads: '#7c3aed', twitter: '#d97706', pinterest: '#dc2626', youtube: '#ea580c', tiktok: '#0891b2' };
+// The calendar's client colors (css/app.css --c0 to --c6), so each client looks the same in email as in the app.
+const CLIENT_COLORS = ['#2f6db3', '#c2407e', '#138a7e', '#7457c9', '#3f8a3c', '#b4632a', '#6f8a1a'];
+const clientColor = (clients, id) => { const at = clients.findIndex((client) => client.id === id); return CLIENT_COLORS[(at < 0 ? 0 : at) % CLIENT_COLORS.length]; };
 const safeColor = (value) => /^#[0-9a-f]{3,8}$/i.test(String(value)) ? value : '#8d95a3';
 function renderEmail({ heading, intro, sections, legend = [], status = null, ctaLabel = 'Open SignalDesk', ctaUrl = '', eyebrow = 'SIGNALDESK', showCta = true, footer = 'Change how often you get these in SignalDesk under Settings → Notifications.' }) {
   const url = showCta ? ctaUrl || appUrl() : '';
   const sectionHtml = sections.map((section) => `
     <h2 style="font:700 14px Arial,sans-serif;color:#101828;margin:24px 0 8px">${escapeHtml(section.title)}</h2>
-    ${section.items.map((item) => `<div style="border:1px solid #e4e7ec;border-radius:12px;padding:12px 14px;margin:0 0 8px;background:#ffffff">
-      <div style="font:700 13px Arial,sans-serif;color:#101828">${item.color ? `<span style="display:inline-block;width:8px;height:8px;border-radius:4px;background:${safeColor(item.color)};margin-right:6px"></span>` : ''}${escapeHtml(item.title)}${item.badge ? ` <span style="display:inline-block;margin-left:6px;padding:2px 8px;border-radius:10px;background:${safeColor(item.color || '#5d6676')};color:#fff;font:700 10px Arial,sans-serif;letter-spacing:.04em;vertical-align:1px">${escapeHtml(item.badge.toUpperCase())}</span>` : ''}</div>
+    ${section.items.map((item) => item.day ? `<div style="font:700 11px Arial,sans-serif;letter-spacing:.06em;text-transform:uppercase;color:#5d6676;margin:16px 0 6px">${escapeHtml(item.day)}</div>` : `<div style="border:1px solid #e4e7ec;${item.edge ? `border-left:4px solid ${safeColor(item.edge)};` : ''}border-radius:12px;padding:12px 14px;margin:0 0 8px;background:#ffffff">
+      ${item.label ? `<div style="margin:0 0 4px"><span style="font:700 11px Arial,sans-serif;color:${safeColor(item.label.color)}">${escapeHtml(item.label.text)}</span>${item.time ? `<span style="font:11px Arial,sans-serif;color:#5d6676"> · ${escapeHtml(item.time)}</span>` : ''}</div>` : ''}
+      <div style="font:${item.label ? '600 14px/1.4' : '700 13px'} Arial,sans-serif;color:#101828">${item.color ? `<span style="display:inline-block;width:8px;height:8px;border-radius:4px;background:${safeColor(item.color)};margin-right:6px"></span>` : ''}${escapeHtml(item.title)}${item.badge ? ` <span style="display:inline-block;margin-left:6px;padding:2px 8px;border-radius:10px;background:${safeColor(item.badgeColor || item.color || '#5d6676')};color:#fff;font:700 10px Arial,sans-serif;letter-spacing:.04em;vertical-align:1px">${escapeHtml(item.badge.toUpperCase())}</span>` : ''}</div>
       ${item.bar !== undefined ? `<div style="background:#eef0f3;border-radius:4px;height:8px;margin-top:8px"><div style="width:${Math.max(2, Math.min(100, Math.round(item.bar)))}%;background:${safeColor(item.color || '#0b5fdc')};height:8px;border-radius:4px"></div></div>` : ''}
+      ${item.chips?.length ? `<div style="margin-top:8px">${item.chips.map((chip) => `<span style="display:inline-block;margin:0 4px 4px 0;padding:2px 8px;border-radius:10px;border:1px solid ${safeColor(chip.color)};color:${safeColor(chip.color)};font:700 11px Arial,sans-serif">${escapeHtml(chip.text)}</span>`).join('')}</div>` : ''}
       ${item.body ? `<div style="font:13px/1.5 Arial,sans-serif;color:#5d6676;margin-top:4px">${escapeHtml(item.body)}</div>` : ''}
       ${item.meta ? `<div style="font:11px Arial,sans-serif;color:#8d95a3;margin-top:6px">${escapeHtml(item.meta)}</div>` : ''}
     </div>`).join('')}`).join('');
@@ -80,7 +85,7 @@ function renderEmail({ heading, intro, sections, legend = [], status = null, cta
     ${footer ? `<p style="font:11px Arial,sans-serif;color:#8d95a3;margin-top:24px">${escapeHtml(footer)}</p>` : ''}
     <p style="font:11px Arial,sans-serif;color:#8d95a3;margin:${footer ? '6px' : '24px'} 0 0">SignalDesk is a product of PK Works · <a href="https://socialsignaldesk.com" style="color:#8d95a3">socialsignaldesk.com</a></p>
   </div></div>`;
-  const text = [`${status ? `[${status.label.toUpperCase()}] ` : ''}${heading}`, '', intro, ...sections.flatMap((section) => ['', section.title.toUpperCase(), ...section.items.map((item) => `- ${item.badge ? `[${item.badge.toUpperCase()}] ` : ''}${item.title}${item.body ? `: ${item.body}` : ''}${item.meta ? ` (${item.meta})` : ''}`)]), '', url].join('\n');
+  const text = [`${status ? `[${status.label.toUpperCase()}] ` : ''}${heading}`, '', intro, ...sections.flatMap((section) => ['', section.title.toUpperCase(), ...section.items.map((item) => item.day ? `\n${item.day}` : `- ${item.label ? `${item.label.text}${item.time ? `, ${item.time}` : ''}: ` : ''}${item.badge ? `[${item.badge.toUpperCase()}] ` : ''}${item.title}${item.chips?.length ? ` [${item.chips.map((chip) => chip.text).join(', ')}]` : ''}${item.body ? `: ${item.body}` : ''}${item.meta ? ` (${item.meta})` : ''}`)]), '', url].join('\n');
   return { html, text };
 }
 
@@ -331,7 +336,7 @@ async function processWeekAhead({ limit = 40, now = new Date() } = {}) {
     const sections = weekAheadSections({ posts: space.posts, clients: space.state.clients || [], member, now, timeZone });
     try {
       if (sections.length) {
-        await sendEmail(member.email, 'Your week ahead in SignalDesk', renderEmail({ heading: 'Your week ahead', intro: 'What goes out this week, what’s waiting on you, and anything that needs a look.', sections, footer: 'Turn the week-ahead email off in SignalDesk under Settings → Notifications.' }));
+        await sendEmail(member.email, 'Your week ahead in SignalDesk', renderEmail({ heading: 'Your week ahead', intro: 'What goes out this week, what’s waiting on you, and anything that needs a look.', sections, legend: weekAheadLegend({ posts: space.posts, clients: space.state.clients || [], now }), footer: 'Turn the week-ahead email off in SignalDesk under Settings → Notifications.' }));
         sent += 1;
       }
       await databaseRequest('notification_preferences?on_conflict=user_id', { method: 'POST', headers: { prefer: 'resolution=merge-duplicates,return=minimal' }, body: JSON.stringify({ user_id: member.user_id, workspace_id: member.workspace_id, last_week_ahead_at: now.toISOString() }) });
@@ -344,16 +349,21 @@ async function processWeekAhead({ limit = 40, now = new Date() } = {}) {
 
 function weekAheadSections({ posts, clients, member, now, timeZone }) {
   const nameOf = (id) => clients.find((client) => client.id === id)?.name || 'Client';
-  const colorOf = (id) => clients.find((client) => client.id === id)?.color;
   const when = (iso) => new Date(iso).toLocaleString('en-US', { timeZone, weekday: 'short', month: 'short', day: 'numeric', hour: 'numeric', minute: '2-digit' });
-  const nets = (post) => [...new Set((post.publish_jobs || []).filter((job) => job.status !== 'canceled').map((job) => networkLabel(job.platform)))].join(', ');
-  const item = (post) => ({ color: colorOf(post.client_id), title: `${nameOf(post.client_id)} · ${post.title || 'Untitled post'}`, body: nets(post), meta: when(post.scheduled_for) });
+  const clock = (iso) => new Date(iso).toLocaleString('en-US', { timeZone, hour: 'numeric', minute: '2-digit' });
+  const dayOf = (iso) => new Date(iso).toLocaleDateString('en-US', { timeZone, weekday: 'long', month: 'long', day: 'numeric' });
+  const platforms = (post) => [...new Set((post.publish_jobs || []).filter((job) => job.status !== 'canceled').map((job) => job.platform))];
+  const nets = (post) => platforms(post).map(networkLabel).join(', ');
+  const chips = (post) => platforms(post).map((platform) => ({ text: networkLabel(platform), color: NETWORK_COLORS[platform] || '#5d6676' }));
+  const text = (post) => { const words = String(post.title || 'Untitled post').replace(/\s+/g, ' ').trim(); return words.length > 110 ? `${words.slice(0, 107).replace(/\s+\S*$/, '')}…` : words; };
+  // Each post: the client in its color, the time, the post, and its networks.
+  const item = (post, { time = clock(post.scheduled_for), withDay = false } = {}) => ({ edge: clientColor(clients, post.client_id), label: { text: nameOf(post.client_id), color: clientColor(clients, post.client_id) }, time: withDay ? when(post.scheduled_for) : time, title: text(post), chips: chips(post) });
   const t = now.getTime(), week = t + 7 * 86400000;
   const upcoming = posts.filter((post) => ['scheduled', 'pending_approval'].includes(post.status) && Date.parse(post.scheduled_for) >= t && Date.parse(post.scheduled_for) < week);
   const waiting = posts.filter((post) => Date.parse(post.scheduled_for) >= t && ((member.role === 'admin' && post.status === 'pending_approval') || (post.assigned_to === member.user_id && ['scheduled', 'pending_approval'].includes(post.status))));
   const failed = posts.filter((post) => ['failed', 'partial'].includes(post.status) && Date.parse(post.scheduled_for) < t);
   const sections = [];
-  if (waiting.length) sections.push({ title: `Waiting on you (${waiting.length})`, items: waiting.slice(0, 10).map((post) => ({ ...item(post), badge: post.status === 'pending_approval' ? 'Needs approval' : 'Assigned to you', color: STATUS_LEVELS.attention.color })) });
+  if (waiting.length) sections.push({ title: `Waiting on you (${waiting.length})`, items: waiting.slice(0, 10).map((post) => ({ ...item(post, { withDay: true }), badge: post.status === 'pending_approval' ? 'Needs approval' : 'Assigned to you', badgeColor: STATUS_LEVELS.attention.color })) });
   if (upcoming.length) {
     const byClient = new Map();
     upcoming.forEach((post) => byClient.set(post.client_id, (byClient.get(post.client_id) || 0) + 1));
@@ -365,13 +375,23 @@ function weekAheadSections({ posts, clients, member, now, timeZone }) {
       if (stories && last?.key === key && Date.parse(post.scheduled_for) - Date.parse(last.posts[last.posts.length - 1].scheduled_for) <= 10 * 60000) last.posts.push(post);
       else rows.push({ key: stories ? key : post.id, posts: [post] });
     }
-    const clock = (iso) => new Date(iso).toLocaleString('en-US', { timeZone, hour: 'numeric', minute: '2-digit' });
-    const rowItem = ({ posts: series }) => series.length === 1 ? item(series[0]) : { ...item(series[0]), body: `${nets(series[0])} · ${series.length} Stories in a series`, meta: `${when(series[0].scheduled_for)} – ${clock(series[series.length - 1].scheduled_for)}` };
+    const rowItem = ({ posts: series }) => series.length === 1 ? item(series[0]) : { ...item(series[0], { time: `${clock(series[0].scheduled_for)} – ${clock(series[series.length - 1].scheduled_for)}` }), body: `${series.length} Stories in a series` };
     const shown = rows.slice(0, 12), hidden = rows.slice(12).reduce((sum, row) => sum + row.posts.length, 0);
-    sections.push({ title: `Going out this week (${upcoming.length})`, items: [...shown.map(rowItem), ...(hidden ? [{ title: `And ${hidden} more`, body: [...byClient].map(([id, count]) => `${nameOf(id)}: ${count}`).join(' · ') }] : [])] });
+    // Grouped by day, with a heading for each day.
+    const items = [];
+    let day = '';
+    for (const row of shown) { const heading = dayOf(row.posts[0].scheduled_for); if (heading !== day) { items.push({ day: heading }); day = heading; } items.push(rowItem(row)); }
+    sections.push({ title: `Going out this week (${upcoming.length})`, items: [...items, ...(hidden ? [{ title: `And ${hidden} more`, body: [...byClient].map(([id, count]) => `${nameOf(id)}: ${count}`).join(' · ') }] : [])] });
   }
-  if (failed.length) sections.push({ title: `Needs a look (${failed.length})`, items: failed.slice(0, 10).map((post) => ({ ...item(post), badge: post.status === 'partial' ? 'Partly published' : 'Failed', color: STATUS_LEVELS.warning.color })) });
+  if (failed.length) sections.push({ title: `Needs a look (${failed.length})`, items: failed.slice(0, 10).map((post) => ({ ...item(post, { withDay: true }), badge: post.status === 'partial' ? 'Partly published' : 'Failed', badgeColor: STATUS_LEVELS.warning.color, edge: STATUS_LEVELS.warning.color })) });
   return sections;
+}
+
+// A key for the week-ahead email: each client with posts this week, in its color, with its count.
+function weekAheadLegend({ posts, clients, now }) {
+  const t = now.getTime(), week = t + 7 * 86400000, counts = new Map();
+  posts.filter((post) => ['scheduled', 'pending_approval'].includes(post.status) && Date.parse(post.scheduled_for) >= t && Date.parse(post.scheduled_for) < week).forEach((post) => counts.set(post.client_id, (counts.get(post.client_id) || 0) + 1));
+  return [...counts].map(([id, count]) => [`${clients.find((client) => client.id === id)?.name || 'Client'} (${count})`, clientColor(clients, id)]);
 }
 
 // Three days before a Pro trial ends, admins get one email saying what changes on Free and how to keep Pro.
@@ -491,4 +511,4 @@ async function processClientReports({ encryptionKey, now = new Date(), limit = 2
   return { sent, configured: true };
 }
 
-module.exports = { NETWORK_COLORS, STATUS_LEVELS, LEVEL_ORDER, levelFor, levelLegend, URGENT_TYPES, CATEGORIES, DEFAULT_PREFERENCES, digestSchedule, emailConfigured, sendEmail, appUrl, notify, processEmailDigests, processWeekAhead, processTrialReminders, processStorageWarnings, weekAheadSections, renderEmail, processClientReports, reportEmails };
+module.exports = { NETWORK_COLORS, STATUS_LEVELS, LEVEL_ORDER, levelFor, levelLegend, URGENT_TYPES, CATEGORIES, DEFAULT_PREFERENCES, digestSchedule, emailConfigured, sendEmail, appUrl, notify, processEmailDigests, processWeekAhead, processTrialReminders, processStorageWarnings, weekAheadSections, weekAheadLegend, renderEmail, processClientReports, reportEmails };
