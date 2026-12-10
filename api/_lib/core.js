@@ -340,6 +340,8 @@ function validatePostOptions(options, platforms) {
     if (Object.keys(cover).length) clean.cover = cover;
   }
   if (options.utm === true) clean.utm = true;
+  // Made with AI: adds Meta's AI label on Facebook and Instagram.
+  if (options.aiGenerated === true) clean.aiGenerated = true;
   if (options.shortLinks === true) clean.shortLinks = true;
   // Content pillar from the client's brand kit (Studio → More options).
   if (typeof options.pillar === 'string' && options.pillar.trim()) clean.pillar = options.pillar.trim().replace(/\s+/g, ' ').slice(0, 30);

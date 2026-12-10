@@ -1094,6 +1094,8 @@ assert.equal(r.status, 404, 'published posts are not reviewable');
   assert.match(sent[0].html, /Approved \(1\)/);
   assert.match(sent[0].html, /Use the new logo/, 'the comments on each post are in the email');
   assert.match(sent[0].html, /Thanks, team!/);
+  assert.ok(sent[0].html.includes(`href="https://signaldesk.test/review.html#t=${reviewToken}"`), 'the button opens the review page, not the calendar');
+  assert.match(sent[0].html, /Open the review page/);
   assert.equal((await q(`select count(*)::int n from notifications where type='client_review_done'`))[0].n, 1);
   r = await reviewCall({ token: reviewToken, action: 'finish', name: 'Dana (client)' });
   assert.equal(r.status, 400, 'nothing new since the last finished review');

@@ -49,6 +49,7 @@ const TIPS={
   published:'Everything posted on the connected accounts in the time frame shown, including posts made outside SignalDesk.',
   source:'“Posted with SignalDesk” are posts scheduled here. “Posted elsewhere” were made directly on the network and brought in by the account sync.',
   utm:'Adds tags to your links so Google Analytics shows which network and campaign the visitor came from.',
+  ailabel:'Tick this when an image, video, or caption was made or heavily changed with AI. Instagram gets Meta’s AI label as it posts, and Facebook gets it right after the post goes out. Meta limits the reach of realistic AI content that isn’t labeled. Other networks ignore it.',
   shortlinks:'Swaps links for short SignalDesk links that count clicks per network. Instagram captions keep the original links.',
   reuse:'After it publishes, the post goes back into the client’s posting queue and comes around again after the wait set in the brand kit.'
 };

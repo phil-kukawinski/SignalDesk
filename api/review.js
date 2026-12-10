@@ -1,7 +1,7 @@
 const crypto = require('node:crypto');
 const { send, getConfig, databaseRequest, getWorkspaceState } = require('./_lib/core');
 const { approvePost, listNotes, addNote, contentFor, addHistory, CAMPAIGN_LINK_PREFIX } = require('./_lib/publishing');
-const { notify } = require('./_lib/notify');
+const { notify, appUrl } = require('./_lib/notify');
 const UPLOAD_MAX_BYTES = 50 * 1024 * 1024, UPLOAD_MAX_FILES = 10, UPLOADS_PER_DAY = 40;
 
 // The client review page. A client opens a private link (no SignalDesk account) to see a
@@ -279,7 +279,9 @@ module.exports = async function handler(req, res) {
       await notify({
         workspaceId: link.workspace_id, audience: 'admins', type: 'client_review_done', category: 'approvals', level: summary.changes.length ? 'attention' : 'good',
         title: `${client.name} finished reviewing`, body: `${reviewers.join(', ')}: ${counts || 'a note for the team'}.`, view: 'calendar',
-        email: { intro: `${reviewers.join(', ')} finished reviewing ${client.name}’s posts${counts ? `: ${counts}` : ''}.`, sections }
+        email: { intro: `${reviewers.join(', ')} finished reviewing ${client.name}’s posts${counts ? `: ${counts}` : ''}.`, sections },
+        // The button opens the same review page, where their notes sit next to each post.
+        ...(appUrl() ? { cta: { label: 'Open the review page', url: `${appUrl().replace(/\/+$/, '')}/review.html#t=${body.token}` } } : {})
       });
       await databaseRequest(`review_links?id=eq.${link.id}`, { method: 'PATCH', headers: { prefer: 'return=minimal' }, body: JSON.stringify({ finished_at: new Date().toISOString() }) }).catch(() => {});
       return send(res, 200, { ok: true, ...Object.fromEntries(['changes', 'comments', 'approved'].map((key) => [key, summary[key].length])) });

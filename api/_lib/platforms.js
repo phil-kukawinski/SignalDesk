@@ -6,6 +6,8 @@ const { assertPublicUrl, fetchLinkPreview } = require('./core');
 // comments. Errors are thrown as PublishError so the queue knows whether to retry.
 
 const META_GRAPH_VERSION = process.env.META_GRAPH_VERSION || 'v23.0';
+// Meta's AI label (is_ai_generated) is documented from Graph API v27.0, so calls that carry it use v27.0 or newer.
+const META_AI_LABEL_VERSION = Number(META_GRAPH_VERSION.replace(/^v/, '')) >= 27 ? META_GRAPH_VERSION : 'v27.0';
 const LINKEDIN_VERSION = process.env.LINKEDIN_API_VERSION || '202607';
 const REQUEST_TIMEOUT_MS = 25000;
 const MAX_UPLOAD_BYTES = 20 * 1024 * 1024;
@@ -114,8 +116,8 @@ function metaError(body, status) {
   return new PublishError('invalid', message);
 }
 
-async function graph(path, { method = 'GET', token, params = {}, sending = false } = {}) {
-  const url = new URL(`https://graph.facebook.com/${META_GRAPH_VERSION}/${path.replace(/^\//, '')}`);
+async function graph(path, { method = 'GET', token, params = {}, sending = false, version = META_GRAPH_VERSION } = {}) {
+  const url = new URL(`https://graph.facebook.com/${version}/${path.replace(/^\//, '')}`);
   const auth = token ? { access_token: token, appsecret_proof: appSecretProof(token) } : {};
   let options;
   if (method === 'GET') {
@@ -311,6 +313,21 @@ async function setFacebookVideoCover(connection, videoId, coverUrl) {
   }
 }
 
+// Meta only lets apps add the AI label to a Page post by editing it after it's live (Graph API v27.0+).
+// The post is already out by then, so a refusal is logged rather than failing it.
+async function labelFacebookAi(connection, postId, videoId) {
+  try {
+    let id = postId;
+    if (!id && videoId) id = (await graph(videoId, { token: connection.token, params: { fields: 'post_id' } })).post_id;
+    if (!id) throw new Error('Facebook didn’t return the post’s ID.');
+    await graph(id, { method: 'POST', token: connection.token, params: { is_ai_generated: true }, version: META_AI_LABEL_VERSION });
+    return true;
+  } catch (error) {
+    console.error('Facebook AI label not added:', error.message);
+    return false;
+  }
+}
+
 async function publishFacebook({ connection, job, content, options = {}, stage, saveStage, markSent }) {
   const page = connection.external_id;
   const images = content.media.filter((url) => mediaKind(url) === 'image');
@@ -320,12 +337,14 @@ async function publishFacebook({ connection, job, content, options = {}, stage, 
     await markSent();
     const result = await graph(`${page}/videos`, { method: 'POST', token: connection.token, params: { file_url: videos[0], description: content.text }, sending: true });
     if (options.cover?.url) await setFacebookVideoCover(connection, result.id, options.cover.url);
+    if (options.aiGenerated) await labelFacebookAi(connection, result.post_id, result.id);
     return { externalId: result.id, url: `https://www.facebook.com/${page}/videos/${result.id}` };
   }
   if (images.length === 1) {
     await markSent();
     const result = await graph(`${page}/photos`, { method: 'POST', token: connection.token, params: { url: images[0], message: content.text, ...altParam(content, images[0], 'alt_text_custom') }, sending: true });
     const id = result.post_id || result.id;
+    if (options.aiGenerated) await labelFacebookAi(connection, result.post_id || id);
     return { externalId: id, url: `https://www.facebook.com/${id}` };
   }
   let photoIds = stage.photoIds || [];
@@ -341,6 +360,7 @@ async function publishFacebook({ connection, job, content, options = {}, stage, 
   // Posts made through the API only get a link preview card when the link is sent separately.
   else if (firstLink(content.text)) params.link = firstLink(content.text);
   const result = await graph(`${page}/feed`, { method: 'POST', token: connection.token, params, sending: true });
+  if (options.aiGenerated) await labelFacebookAi(connection, result.id);
   return { externalId: result.id, url: `https://www.facebook.com/${result.id}` };
 }
 
@@ -380,6 +400,11 @@ async function publishInstagram({ connection, job, content, options, stage, save
     // Image descriptions are keyed by the original URL.
     const altFor = (index) => altParam(content, media[index], 'alt_text');
     const create = (params) => graph(`${account}/media`, { method: 'POST', token: connection.token, params }).then((result) => result.id);
+    // Meta's AI label. Only the post itself takes it; on a carousel's slides Meta refuses it.
+    const aiLabel = options?.aiGenerated ? { is_ai_generated: true } : {};
+    const createPost = (params) => (options?.aiGenerated
+      ? graph(`${account}/media`, { method: 'POST', token: connection.token, params: { ...params, ...aiLabel }, version: META_AI_LABEL_VERSION }).then((result) => result.id)
+      : create(params));
     const tags = (withPosition) => (instagram.userTags || []).map((tag) => (withPosition ? { username: tag.username, x: tag.x ?? 0.5, y: tag.y ?? 0.9 } : { username: tag.username }));
     const collaborators = instagram.collaborators?.length ? { collaborators: instagram.collaborators } : {};
     if (media.length === 1) {
@@ -388,7 +413,7 @@ async function publishInstagram({ connection, job, content, options, stage, save
         ? { media_type: 'REELS', video_url: media[0], caption: content.text, share_to_feed: true, ...collaborators, ...reelCover(options.cover) }
         : { image_url: prepared[0], caption: content.text, ...collaborators, ...altFor(0) };
       if (instagram.userTags?.length) params.user_tags = tags(!video);
-      const id = await create(params);
+      const id = await createPost(params);
       containers = { parent: id, children: [] };
     } else {
       const children = [];
@@ -398,7 +423,7 @@ async function publishInstagram({ connection, job, content, options, stage, save
         if (index === 0 && !video && instagram.userTags?.length) params.user_tags = tags(true);
         children.push(await create(params));
       }
-      const parent = await create({ media_type: 'CAROUSEL', children: children.join(','), caption: content.text, ...collaborators });
+      const parent = await createPost({ media_type: 'CAROUSEL', children: children.join(','), caption: content.text, ...collaborators });
       containers = { parent, children };
     }
     stage = { ...stage, containers, processingSince: new Date().toISOString() };

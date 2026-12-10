@@ -154,7 +154,7 @@ The brand kit opens after you add a client. You can also open it any time from t
    - **Video cover:** for video posts, **Choose a frame** picks the cover. You can change it later from the post panel in the calendar.
    - **Privacy, Pinterest settings, and Repeat:** repeat runs weekly, every 2 weeks, monthly, or every few days.
 6. **Publishing options:**
-   - Pick a date and time, a campaign, and tracking options: UTM tags, or **short links** that count clicks per network.
+   - Pick a date and time, a campaign, and tracking options: UTM tags, or **short links** that count clicks per network. Tick **Made with AI** when AI made or heavily changed the image, video, or caption: Instagram gets Meta’s AI label as it posts, and Facebook gets it right after the post goes out. Spreadsheet imports have the same box for every post, or an `ai` column with `yes` on the rows that need it.
    - Then choose **Schedule post**, **Post now**, **Send for approval**, or **Add to queue**.
 7. **After scheduling:** a confirmation lists each network and the time, and the Publishing Studio clears for the next post. **View in calendar** jumps to the post's date. If the post started as a saved draft, the draft is removed, since the scheduled post replaces it. Opened from a campaign, the confirmation also offers **Back to campaign drafts**.
 

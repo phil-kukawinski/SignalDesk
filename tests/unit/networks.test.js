@@ -242,6 +242,43 @@ const ctx = (extra) => { const stage = {}; return { stage, saveStage: async (pat
   const fbThumb = calls.find((call) => /fbv1\/thumbnails/.test(call.url));
   assert.ok(fbThumb && fbThumb.body instanceof FormData && fbThumb.body.get('source') && fbThumb.body.get('is_preferred') === 'true', 'Facebook cover uploaded');
 
+  // --- Made with AI: Facebook adds Meta's label by editing the live post (v27.0); a refusal doesn't fail the post
+  calls.length = 0;
+  routes = [
+    [/graph\.facebook\.com\/v23\.0\/page1\/feed/, json({ id: 'page1_77' })],
+    [/graph\.facebook\.com\/v27\.0\/page1_77/, json({ success: true })]
+  ];
+  out = await PROVIDERS.meta.publish(ctx({ job: { id: 'job-ai', platform: 'facebook' }, connection: { token: 'pt', external_id: 'page1' }, content: { text: 'Made with AI', media: [] }, options: { aiGenerated: true } }));
+  assert.equal(out.externalId, 'page1_77');
+  const aiEdit = calls.find((call) => /v27\.0\/page1_77/.test(call.url));
+  assert.ok(aiEdit && aiEdit.method === 'POST' && JSON.parse(aiEdit.body).is_ai_generated === true, 'Facebook post gets the AI label');
+  calls.length = 0;
+  await PROVIDERS.meta.publish(ctx({ job: { id: 'job-noai', platform: 'facebook' }, connection: { token: 'pt', external_id: 'page1' }, content: { text: 'Not AI', media: [] }, options: {} }));
+  assert.ok(!calls.some((call) => /v27\.0/.test(call.url)), 'no label call when the box is not ticked');
+  routes[1] = [/graph\.facebook\.com\/v27\.0\/page1_77/, json({ error: { message: 'Unsupported post request.', code: 100 } }, 400)];
+  const quietError = console.error; console.error = () => {};
+  out = await PROVIDERS.meta.publish(ctx({ job: { id: 'job-ai2', platform: 'facebook' }, connection: { token: 'pt', external_id: 'page1' }, content: { text: 'Made with AI', media: [] }, options: { aiGenerated: true } }));
+  console.error = quietError;
+  assert.equal(out.externalId, 'page1_77', 'the post still counts as published');
+
+  // --- Made with AI on an Instagram carousel: the label goes on the carousel, never its slides
+  calls.length = 0;
+  let child = 0;
+  routes = [
+    [/graph\.facebook\.com\/v23\.0\/ig1\/media_publish/, json({ id: 'car-1' })],
+    [/graph\.facebook\.com\/v23\.0\/ig1\/media/, () => json({ id: `ch${++child}` })],
+    [/graph\.facebook\.com\/v27\.0\/ig1\/media/, json({ id: 'parent-1' })],
+    [/graph\.facebook\.com\/v23\.0\/(ch\d|parent-1)/, json({ status_code: 'FINISHED' })],
+    [/graph\.facebook\.com\/v23\.0\/car-1/, json({ permalink: 'https://www.instagram.com/p/c/' })]
+  ];
+  c = ctx({ job: { id: 'job-car', platform: 'instagram' }, connection: { token: 'pt', external_id: 'ig1' }, content: { text: 'AI carousel', media: ['https://cdn.test/a.mp4', 'https://cdn.test/b.mp4'] }, options: { aiGenerated: true } });
+  for (let i = 0; i < 3; i += 1) { const result = await PROVIDERS.meta.publish(c); if (!result.pending) break; }
+  const containers = calls.filter((call) => /\/ig1\/media$/.test(call.url.split('?')[0]) && call.method === 'POST').map((call) => ({ version: call.url.match(/v\d+\.0/)[0], body: JSON.parse(call.body) }));
+  assert.equal(containers.length, 3);
+  assert.ok(containers.filter((item) => item.body.is_carousel_item).every((item) => item.version === 'v23.0' && !('is_ai_generated' in item.body)), 'slides never carry the label');
+  const carousel = containers.find((item) => item.body.media_type === 'CAROUSEL');
+  assert.equal(carousel.version, 'v27.0'); assert.equal(carousel.body.is_ai_generated, true);
+
   // --- Video Pins: register, upload to the address Pinterest gives, wait, then pin with the cover
   calls.length = 0;
   let pinStatus = ['processing', 'succeeded'];

@@ -80,6 +80,11 @@ export default async ({ send, evaluate, wait, log, sampleData }) => {
   })()`);
   log.push('file: ' + JSON.stringify(file));
   if (file.text !== 'Café opening' || file.status !== 'ready') fail('the import should take columns in any order and read Excel’s older encoding');
+
+  // Made with AI on import: an ai column marks one row; the window's checkbox marks every row.
+  const ai = await json(`(()=>{const day=localIsoDate(addDays(new Date(),3));csvLayout=csvDefaultLayout();const row=ai=>validateCsvRow([day,'9:30',clients[0].name,'Facebook','AI post','','','','',ai],0),opts=r=>csvAppliedDraft(r,{state:{postOptions:{}}}).state.postOptions.aiGenerated===true,box=document.querySelector('#csv-ai');box.checked=false;const result={yes:opts(row('yes')),blank:opts(row(''))};box.checked=true;result.boxed=opts(row(''));box.checked=false;postOptions=normalizePostOptions({aiGenerated:true});result.payload=buildPostOptionsPayload(['facebook'])?.aiGenerated===true;postOptions=defaultPostOptions();return result;})()`);
+  log.push('ai: ' + JSON.stringify(ai));
+  if (!ai.yes || ai.blank || !ai.boxed || !ai.payload) fail('Made with AI should come from the ai column or the import window’s checkbox, and reach the post options');
   await evaluate(`csvLayout=csvDefaultLayout();csvRows=[];renderCsvPreview();loadBoard()`); await wait(300);
 
   // Bulk: select all drafts, send for approval (asks first), and each draft leaves the list.
