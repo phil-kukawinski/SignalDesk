@@ -3,6 +3,7 @@
 // they get the welcome tour instead.
 const WHATS_NEW={id:'2026-12-ai-label',items:[
   'New: Made with AI (Studio → More options) adds Meta’s AI label to the post on Facebook and Instagram, so realistic AI images don’t lose reach. Spreadsheet imports have it too: tick it for every post, or add an ai column.',
+  'Instagram Reels with a PNG cover now publish: the cover is turned into the JPEG Instagram requires. A post that’s going out after Retry now says Publishing instead of Scheduled.',
   'New: Email. Design email campaigns, get the client’s approval on their review link, and export them to Mailchimp, Brevo, Resend, or another platform.',
   'Client pages and reports now come in French (Canadian) as well as Spanish: Brand kit → Language on client pages.',
   'Clients can now Finalize review on their review link, and admins get one email summing up everything they approved, changed, or commented on.',

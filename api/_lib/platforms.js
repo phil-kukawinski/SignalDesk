@@ -409,8 +409,19 @@ async function publishInstagram({ connection, job, content, options, stage, save
     const collaborators = instagram.collaborators?.length ? { collaborators: instagram.collaborators } : {};
     if (media.length === 1) {
       const video = mediaKind(media[0]) === 'video';
+      let cover = options?.cover;
+      if (video && cover?.url) {
+        // Instagram takes only JPEG covers. If the cover can't be prepared, the Reel goes out with its first frame
+        // (or the chosen frame) instead of failing.
+        try {
+          cover = { ...cover, url: (await require('./images').reelCoverUrl(cover.url, { download: downloadMedia, key: job.id })).url };
+        } catch (error) {
+          console.error('Instagram Reel cover skipped:', error.message);
+          cover = Number.isInteger(cover.offsetMs) ? { offsetMs: cover.offsetMs } : null;
+        }
+      }
       const params = video
-        ? { media_type: 'REELS', video_url: media[0], caption: content.text, share_to_feed: true, ...collaborators, ...reelCover(options.cover) }
+        ? { media_type: 'REELS', video_url: media[0], caption: content.text, share_to_feed: true, ...collaborators, ...reelCover(cover) }
         : { image_url: prepared[0], caption: content.text, ...collaborators, ...altFor(0) };
       if (instagram.userTags?.length) params.user_tags = tags(!video);
       const id = await createPost(params);

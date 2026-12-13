@@ -217,8 +217,17 @@ const ctx = (extra) => { const stage = {}; return { stage, saveStage: async (pat
   console.error = originalError;
   assert.equal(out.externalId, 'vid789');
 
+  // Reel covers must be JPEG: a JPEG cover goes as is; a PNG cover is converted first; an unreadable one is dropped.
+  const sharp = require('sharp');
+  const picture = (format) => sharp({ create: { width: 90, height: 160, channels: 3, background: '#3366cc' } })[format]().toBuffer();
+  const jpegCover = await picture('jpeg'), pngCover = await picture('png');
+  const image = (bytes, type) => () => new Response(bytes, { status: 200, headers: { 'content-type': type, 'content-length': String(bytes.length) } });
   calls.length = 0;
   routes = [
+    [/cdn\.test\/cover\.jpg/, image(jpegCover, 'image/jpeg')],
+    [/cdn\.test\/cover\.png/, image(pngCover, 'image/png')],
+    [/cdn\.test\/broken\.png/, media('image/png', 512)],
+    [/sb\.test\/storage\/v1\/object\/social-media\//, json({ Key: 'ok' })],
     [/graph\.facebook\.com\/v23\.0\/ig1\/media_publish/, json({ id: 'reel-1' })],
     [/graph\.facebook\.com\/v23\.0\/ig1\/media/, json({ id: 'rc1' })],
     [/graph\.facebook\.com\/v23\.0\/rc1/, json({ status_code: 'FINISHED', permalink: 'https://www.instagram.com/reel/x/' })],
@@ -229,6 +238,18 @@ const ctx = (extra) => { const stage = {}; return { stage, saveStage: async (pat
   const reel = calls.find((call) => /ig1\/media$/.test(call.url.split('?')[0]) && /REELS/.test(String(call.body)));
   assert.ok(reel, 'Reel container created');
   assert.equal(JSON.parse(reel.body).cover_url, 'https://cdn.test/cover.jpg');
+  const reelWith = async (cover, id) => {
+    calls.length = 0;
+    const job = ctx({ job: { id, platform: 'instagram' }, connection: { token: 'pt', external_id: 'ig1', username: 'pkworks' }, content: { text: 'Reel', media: ['https://cdn.test/clip.mp4'] }, options: { cover } });
+    for (let i = 0; i < 3; i += 1) { const result = await PROVIDERS.meta.publish(job); if (!result.pending) break; }
+    return JSON.parse(calls.find((call) => /ig1\/media$/.test(call.url.split('?')[0]) && /REELS/.test(String(call.body))).body);
+  };
+  let made = await reelWith({ url: 'https://cdn.test/cover.png' }, 'job-png');
+  assert.equal(made.cover_url, 'https://sb.test/storage/v1/object/public/social-media/system/instagram/job-png-cover.jpg', 'a PNG cover is sent as a converted JPEG');
+  const quiet = console.error; console.error = () => {};
+  made = await reelWith({ url: 'https://cdn.test/broken.png', offsetMs: 800 }, 'job-bad');
+  console.error = quiet;
+  assert.ok(!('cover_url' in made) && made.thumb_offset === 800, 'an unreadable cover falls back to the chosen frame instead of failing the Reel');
 
   // --- Facebook video with a cover image: the cover is uploaded to the video's thumbnails
   calls.length = 0;

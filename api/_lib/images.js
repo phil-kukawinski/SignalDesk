@@ -86,4 +86,15 @@ async function storyImageUrl(url, { download, key }) {
   return { url: await uploadPublic(`system/instagram/${key}-story.jpg`, result.bytes, 'image/jpeg'), changed: true, padded: result.padded, converted: result.converted };
 }
 
-module.exports = { uploadPublic, instagramImageUrl, storyImageUrl, STORY_RATIO, toInstagramJpeg, inspect, needsChange, MIN_RATIO, MAX_RATIO };
+// Reel covers: Instagram only takes a JPEG up to 8 MB (a PNG cover fails the whole Reel with error 2207052,
+// "media could not be fetched"). Others are converted to JPEG at their own shape, so nothing is padded.
+async function reelCoverUrl(url, { download, key }) {
+  const file = await download(url);
+  const info = await inspect(file.bytes);
+  if (info.format === 'jpeg' && info.size <= MAX_BYTES && info.width <= 4000) return { url, changed: false };
+  const ratio = info.width / info.height;
+  const result = await toInstagramJpeg(file.bytes, { minRatio: ratio, maxRatio: ratio, maxWidth: 1080 });
+  return { url: await uploadPublic(`system/instagram/${key}-cover.jpg`, result.bytes, 'image/jpeg'), changed: true };
+}
+
+module.exports = { uploadPublic, instagramImageUrl, storyImageUrl, reelCoverUrl, STORY_RATIO, toInstagramJpeg, inspect, needsChange, MIN_RATIO, MAX_RATIO };
