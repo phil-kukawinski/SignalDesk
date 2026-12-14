@@ -1487,8 +1487,9 @@ html[data-theme="dark"] .lp-shot-light{display:none!important}
 .plan-date-copy b{display:block;font-size:calc(14px*var(--fs,1))}
 .plan-date-copy small{display:block;color:var(--text-muted);font-size:calc(12px*var(--fs,1));margin-top:2px}
 .plan-date-copy p{margin:4px 0 0;font-size:calc(13px*var(--fs,1));color:var(--text-2);line-height:1.45}
-.plan-count{font-weight:600}.plan-count.ok{color:var(--success-text)}.plan-count.none{color:var(--warning-text)}
+.plan-count{font-weight:600;white-space:nowrap}.plan-count.ok{color:var(--success-text)}.plan-count.none{color:var(--warning-text)}
 .plan-button{white-space:nowrap;align-self:center}
+.plan-date-actions{display:flex;align-items:center;gap:4px;align-self:center}.plan-dismiss{opacity:.55;transition:opacity .15s var(--ease)}.plan-date:hover .plan-dismiss,.plan-dismiss:focus-visible{opacity:1}.plan-show-hidden{display:block;margin-bottom:4px}
 .plan-note{border-left:1px solid var(--border);padding-left:28px;min-width:0}
 .plan-note-head{display:flex;align-items:center;gap:10px;flex-wrap:wrap;margin-bottom:10px}
 .plan-note-head h3{margin:0;flex:1}
@@ -1513,7 +1514,7 @@ html[data-theme="dark"] .lp-shot-light{display:none!important}
 .plan-idea blockquote{margin:8px 0 0;padding:8px 10px;border-left:3px solid var(--accent-border);background:var(--surface-2);border-radius:0 8px 8px 0;font-size:calc(13px*var(--fs,1));line-height:1.45;color:var(--text);white-space:pre-wrap;display:-webkit-box;-webkit-line-clamp:3;-webkit-box-orient:vertical;overflow:hidden}
 .plan-meta{font-size:calc(12px*var(--fs,1));color:var(--text-muted);margin:10px 0 0}
 @media(max-width:900px){.plan-layout{grid-template-columns:1fr;gap:20px}.plan-note{border-left:0;padding-left:0;border-top:1px solid var(--border);padding-top:18px}}
-@media(max-width:620px){.plan-date{grid-template-columns:40px minmax(0,1fr)}.plan-button{grid-column:2;justify-self:start}.plan-idea{grid-template-columns:1fr}.plan-idea .secondary-button{justify-self:start}}
+@media(max-width:620px){.plan-date{grid-template-columns:40px minmax(0,1fr)}.plan-date-actions{grid-column:2;justify-self:start}.plan-dismiss{opacity:1}.plan-idea{grid-template-columns:1fr}.plan-idea .secondary-button{justify-self:start}}
 .holiday.major{font-weight:700}.holiday:not(.major){font-weight:500}
 .notification-icon.planning{background:var(--accent-soft);color:var(--accent-text)}
 

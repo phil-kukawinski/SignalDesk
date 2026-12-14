@@ -14,6 +14,7 @@ Copy-ready answers and screencast scripts for the reviews are in [app-review.md]
 - [ ] **New: send the usage export after the November 17 trend scan,** to confirm what a 6-search scan costs.
 - [x] **New: delete the old `signaldesk` Anthropic key.** Done November 12; `signaldesk-new` is the only key.
 
+- [ ] **New: run the database update for hidden dates (December 14).** Same steps as the December 1 update below. Until it's run, the ✕ on a Coming up date hides it only until the page reloads, and Settings → Setup & health lists a missing column.
 - [ ] **New: run the database update for Email.** Same steps as the December 1 update below. Until it's run, the Email page won't load and old unused files aren't cleaned up.
 - [x] **Run the database update for notes clients can see. Done December 3.** Same steps as the December 1 update below. It adds the **Show to client** option for notes on posts. Until it's run, notes can't be shown to clients (everything else works).
 - [x] **Run the database update for Finalize review.** Done December 2.

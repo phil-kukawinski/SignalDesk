@@ -41,13 +41,19 @@ function clustersAround(todayIso, scope) {
 }
 
 // The reminders due today for one person: each is a group of dates and how far off the first one is.
-function planningRemindersFor(todayIso, { leads = DEFAULT_LEADS, scope = 'major' } = {}) {
+// Dates someone dismissed in Coming up, as "YYYY-MM-DD|Name".
+const hiddenKey = (item) => `${item.date}|${item.name}`;
+function planningRemindersFor(todayIso, { leads = DEFAULT_LEADS, scope = 'major', hidden = [] } = {}) {
   const chosen = normalLeads(leads);
   if (!chosen.length) return [];
-  const today = toDay(todayIso), reminders = [];
+  const today = toDay(todayIso), reminders = [], skip = new Set(hidden || []);
   const clusters = clustersAround(todayIso, scope === 'all' ? 'all' : 'major');
   for (const lead of chosen) {
-    for (const cluster of clusters) if (toDay(cluster[0].date) - today === lead * dayMs) reminders.push({ lead, items: cluster });
+    for (const cluster of clusters) {
+      if (toDay(cluster[0].date) - today !== lead * dayMs) continue;
+      const items = cluster.filter((item) => !skip.has(hiddenKey(item)));
+      if (items.length) reminders.push({ lead, items });
+    }
   }
   // Clock changes always come a week ahead: it's about checking scheduled times, not content.
   const year = Number(todayIso.slice(0, 4));
@@ -89,13 +95,16 @@ async function processPlanningReminders({ now = new Date(), limit = 20 } = {}) {
     if (await lastWorkerRun(runName)) continue;
     workspaces += 1;
     const members = await databaseRequest(`workspace_members?workspace_id=eq.${row.workspace_id}&select=user_id`) || [];
-    const prefs = members.length ? await databaseRequest(`notification_preferences?user_id=in.(${members.map((member) => member.user_id).join(',')})&select=user_id,planning_leads,planning_scope`).catch(() => []) || [] : [];
+    const ids = members.map((member) => member.user_id).join(',');
+    // planning_hidden arrives with a database update; until it's run, reminders go out as before.
+    const prefs = members.length ? await databaseRequest(`notification_preferences?user_id=in.(${ids})&select=user_id,planning_leads,planning_scope,planning_hidden`)
+      .catch(() => databaseRequest(`notification_preferences?user_id=in.(${ids})&select=user_id,planning_leads,planning_scope`)).catch(() => []) || [] : [];
     const byUser = new Map(prefs.map((item) => [item.user_id, item]));
     // People with the same choices get the same reminders, so they share one notification call.
     const groups = new Map();
     for (const member of members) {
       const pref = byUser.get(member.user_id);
-      const reminders = planningRemindersFor(todayIso, { leads: pref?.planning_leads ?? DEFAULT_LEADS, scope: pref?.planning_scope || 'major' });
+      const reminders = planningRemindersFor(todayIso, { leads: pref?.planning_leads ?? DEFAULT_LEADS, scope: pref?.planning_scope || 'major', hidden: pref?.planning_hidden || [] });
       for (const reminder of reminders) {
         const copy = planningReminderCopy(reminder, todayIso);
         const key = `${copy.title}|${copy.body}`;
@@ -116,7 +125,8 @@ function comingUpSection(todayIso, prefs, periodDays = 30) {
   const leads = normalLeads(prefs?.planning_leads ?? DEFAULT_LEADS);
   if (!leads.length) return [];
   const window = Math.min(120, Math.max(30, Math.max(...leads) + periodDays));
-  const items = upcomingObservances(todayIso, window, { scope: prefs?.planning_scope === 'all' ? 'all' : 'major' }).filter((item) => !item.lead || item.daysAway <= 14).slice(0, 10);
+  const skip = new Set(prefs?.planning_hidden || []);
+  const items = upcomingObservances(todayIso, window, { scope: prefs?.planning_scope === 'all' ? 'all' : 'major' }).filter((item) => (!item.lead || item.daysAway <= 14) && !skip.has(hiddenKey(item))).slice(0, 10);
   if (!items.length) return [];
   return [{ title: 'Coming up: dates to plan for', items: items.map((item) => ({ title: `${item.name} · ${niceDate(item.date, { weekday: true })}`, body: item.tip, meta: capitalize(leadPhrase(item.daysAway)) })) }];
 }

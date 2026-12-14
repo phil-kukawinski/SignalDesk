@@ -1614,3 +1614,9 @@ create index if not exists email_notes_email_idx on public.email_notes (email_id
 alter table public.email_notes enable row level security;
 revoke all on public.email_notes from anon, authenticated;
 grant all on public.email_notes to service_role;
+
+-- Coming up: dates a person dismissed as not worth posting about ("YYYY-MM-DD|Name"). They stay hidden in
+-- Plan ahead and Needs your attention, and their planning reminders and email "Coming up" lines are skipped.
+alter table public.notification_preferences add column if not exists planning_hidden text[] not null default '{}';
+alter table public.notification_preferences drop constraint if exists notification_preferences_hidden_check;
+alter table public.notification_preferences add constraint notification_preferences_hidden_check check (cardinality(planning_hidden) <= 300);

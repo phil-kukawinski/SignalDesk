@@ -30,7 +30,15 @@ export default async ({ send, evaluate, wait, log, sampleData }) => {
   log.push('plan panel: ' + plan.replace(/\s+/g, ' ').slice(0, 300));
   const firstDate = await evaluate(`(()=>{const scope=planningPrefs?.scope==='all'?'all':'major';return upcomingObservances(localIsoDate(new Date()),90,{scope}).filter(i=>!i.lead||i.daysAway<=14)[0]?.name||''})()`);
   if (!/Coming up/i.test(plan) || !plan.includes(firstDate) || !/What to post next/i.test(plan) || !/Get ideas/.test(plan)) fail('Plan ahead should list the next key date and offer ideas');
-  if (!/Nothing planned yet|posts? planned/.test(plan)) fail('each date should say how much is planned');
+  if (!/Start planning|Planned/.test(plan)) fail('each date should say whether something is planned');
+  // Only posts about the date count, not everything scheduled that week.
+  const matching = await evaluate(`JSON.stringify([occasionTerms('Christmas Eve'),occasionTerms('First day of winter'),occasionTerms('New Year’s Eve').includes('nye'),postMatchesOccasion({text:'Merry Xmas from all of us!'},occasionTerms('Christmas Day')),postMatchesOccasion({text:'Our winter hours start Monday'},occasionTerms('First day of winter')),postMatchesOccasion({text:'Back-to-school planning starts now'},occasionTerms('Christmas Eve')),postMatchesOccasion({title:'Happy New Year!'},occasionTerms('New Year’s Eve')),postMatchesOccasion({text:'A day off'},occasionTerms('National Day'))])`);
+  log.push('matching: ' + matching);
+  if (matching !== JSON.stringify([['christmas', 'xmas', 'merry'], ['winter', 'solstice'], true, true, true, false, true, false])) fail('planned posts should match the date by what they say: ' + matching);
+  // Not for us: dismissing a date hides it (saved with the person's settings); Show hidden brings it back.
+  const dismissed = JSON.parse(await evaluate(`(async()=>{await loadPlanningPrefs();renderPlanPanel();const button=document.querySelector('#plan-panel [data-plan-dismiss]'),key=button.dataset.planDismiss,name=key.slice(11);button.click();await new Promise(r=>setTimeout(r,200));const text=document.querySelector('#plan-panel .plan-dates').innerText,saved=(window.__prefs?.planning_hidden||[]).includes(key),unhide=document.querySelector('[data-plan-unhide]');const after={hidden:!text.includes(name),saved,link:unhide?.textContent||''};unhide?.click();await new Promise(r=>setTimeout(r,200));after.back=document.querySelector('#plan-panel .plan-dates').innerText.includes(name);after.cleared=!(window.__prefs?.planning_hidden||[]).includes(key);return JSON.stringify(after);})()`));
+  log.push('dismiss: ' + JSON.stringify(dismissed));
+  if (!dismissed.hidden || !dismissed.saved || !/Show 1 hidden date/.test(dismissed.link) || !dismissed.back || !dismissed.cleared) fail('Not for us should hide a date, save it, and Show hidden should bring it back: ' + JSON.stringify(dismissed));
   await evaluate(`document.querySelector('#plan-panel [data-plan-refresh]').click()`); await wait(500);
   const ideas = await evaluate(`document.querySelector('#plan-panel .plan-note')?.innerText||''`);
   log.push('ideas: ' + ideas.replace(/\s+/g, ' ').slice(0, 300));

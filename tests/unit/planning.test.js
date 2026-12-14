@@ -79,6 +79,11 @@ assert.ok(comingTitles.includes('Thanksgiving · Thu, November 26'), 'reaches pa
 assert.ok(!comingTitles.some((title) => title.startsWith('Daylight Saving')), 'clock changes only show when they’re close');
 assert.deepEqual(planning.comingUpSection('2026-10-01', { planning_leads: [] }), [], 'Never: no Coming up');
 
+// --- Dismissed dates ("Not for us") skip their reminders and their Coming up line
+assert.deepEqual(titles('2026-01-31', { leads: [60, 14], hidden: ['2026-02-14|Valentine’s Day'] }), [], 'a hidden date sends no reminder');
+const hiddenComing = planning.comingUpSection('2026-10-01', { planning_leads: [30], planning_scope: 'major', planning_hidden: ['2026-10-31|Halloween'] }, 30)[0].items.map((item) => item.title);
+assert.ok(!hiddenComing.some((title) => title.startsWith('Halloween')) && hiddenComing.includes('Thanksgiving · Thu, November 26'), 'a hidden date leaves wrap-ups; others stay');
+
 // --- fake services for the note and the comment inbox
 const calls = [];
 let planningRows = [];
