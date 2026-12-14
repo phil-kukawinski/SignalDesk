@@ -58,7 +58,7 @@ function hydrateTips(root=document){root.querySelectorAll('i[data-tip-key]').for
 hydrateTips();
 
 // Keyboard shortcuts (ignored while typing). ? lists them.
-const SHORTCUTS=[['N','New post'],['/','Search everything'],['G then H','Go to Command Center'],['G then C','Go to Content Calendar'],['G then P','Go to Publishing Studio'],['G then L','Go to Content Library'],['G then A','Go to Analytics'],['G then S','Go to Social Accounts'],['?','Show shortcuts'],['In the calendar'],['T','Jump to today'],['← or J','Earlier'],['→ or K','Later'],['D','Day view'],['W','Week view'],['M','Month view'],['L','List view']];
+const SHORTCUTS=[['N','New post'],['/','Search everything'],['G then H','Go to Command Center'],['G then C','Go to Content Calendar'],['G then P','Go to Publishing Studio'],['G then L','Go to Content Library'],['G then A','Go to Analytics'],['G then S','Go to Social Accounts'],['[','Hide or show the sidebar'],['?','Show shortcuts'],['In the calendar'],['T','Jump to today'],['← or J','Earlier'],['→ or K','Later'],['D','Day view'],['W','Week view'],['M','Month view'],['L','List view']];
 const GO_KEYS={h:'overview',c:'calendar',a:'analytics',s:'social-accounts',p:'composer',l:'library'};
 let goPending=0;
 function openShortcuts(){let dialog=$('#shortcuts-dialog');if(!dialog){dialog=document.createElement('dialog');dialog.id='shortcuts-dialog';dialog.className='auth-dialog confirm-dialog';dialog.setAttribute('aria-labelledby','shortcuts-title');dialog.innerHTML=`<form method="dialog" class="auth-form"><h2 id="shortcuts-title">Keyboard shortcuts</h2><dl class="shortcut-list">${SHORTCUTS.map(([keys,label])=>label===undefined?`<dt class="shortcut-group">${escapeHtml(keys)}</dt>`:`<dt>${keys.split(' then ').map(key=>`<kbd>${escapeHtml(key)}</kbd>`).join(' then ')}</dt><dd>${escapeHtml(label)}</dd>`).join('')}<dt><kbd>⌘</kbd> <kbd>K</kbd></dt><dd>Search everything</dd></dl><div class="confirm-actions"><button class="text-button" type="button" data-start-tour>Replay the tour</button><button class="text-button" type="button" data-open-feedback>Send feedback</button><span class="push"></span><button class="secondary-button" value="close">Close</button></div></form>`;document.body.appendChild(dialog);}if(!dialog.open)dialog.showModal();}
@@ -73,6 +73,7 @@ document.addEventListener('keydown',event=>{
   if(key==='n'){event.preventDefault();showView('composer');setTimeout(()=>$('#post-copy')?.focus(),50);return;}
   if(event.key==='/'){event.preventDefault();$('#search-button')?.click();return;}
   if(event.key==='?'){event.preventDefault();openShortcuts();return;}
+  if(event.key==='['&&!event.metaKey&&!event.ctrlKey&&!event.altKey){event.preventDefault();toggleSidebar();return;}
   if($('#view-calendar')?.classList.contains('active'))calendarKey(event,key);
 });
 // Calendar keys: T today, arrows or J/K to move, D/W/M/L to switch views.
@@ -141,3 +142,14 @@ const TIME_ZONES=[['Eastern Time (US & Canada)','America/New_York'],['Central Ti
 function clientZone(client){const own=TIME_ZONES.find(([name])=>name===client?.timezone);if(own)return{name:own[0],iana:own[1],own:true};const workspace=TIME_ZONES.find(([name])=>name===document.querySelector('#settings-timezone')?.value);return workspace?{name:workspace[0],iana:workspace[1],own:false}:null;}
 // "That's 12:00 PM Pacific Time for Revere Rum" when the client's zone shows a different clock than this device.
 function clientTimeNote(client,when){const zone=clientZone(client);if(!zone||!zone.own||!(when instanceof Date)||isNaN(when))return '';const fmt=options=>when.toLocaleString('en-US',options),theirs=fmt({timeZone:zone.iana,weekday:'short',hour:'numeric',minute:'2-digit'}),mine=fmt({weekday:'short',hour:'numeric',minute:'2-digit'});if(theirs===mine)return '';return `That’s ${theirs.replace(/^(\w+) /,'$1 at ')} ${zone.name.replace(/ \(.*\)$/,'')} for ${client.name}.`;}
+
+// Hide the sidebar: an icon rail that leaves more room (the calendar especially). Remembered on this device;
+// the page head applies it before anything draws, so there's no jump on load.
+function sidebarSlim(){return document.documentElement.dataset.sidebar==='slim';}
+function applySidebarState(){const slim=sidebarSlim(),button=$('#sidebar-toggle');if(button){const label=slim?'Show the sidebar':'Hide the sidebar';button.setAttribute('aria-label',label);button.title=`${label} ( [ )`;button.setAttribute('aria-expanded',String(!slim));}
+  // Icons only: each one names its page on hover.
+  $$('.sidebar .nav-item').forEach(item=>{const label=item.dataset.label||(item.dataset.label=[...item.childNodes].filter(node=>!node.classList?.contains('nav-count')).map(node=>node.textContent).join('').replace(/\s+/g,' ').trim());if(slim)item.title=label;else if(item.title===label)item.removeAttribute('title');});
+  window.dispatchEvent(new Event('resize'));}
+function toggleSidebar(){const slim=!sidebarSlim();document.documentElement.dataset.sidebar=slim?'slim':'full';try{localStorage.setItem('signaldesk-sidebar',slim?'slim':'full');}catch{/* private mode: just this visit */}applySidebarState();}
+$('#sidebar-toggle')?.addEventListener('click',toggleSidebar);
+applySidebarState();

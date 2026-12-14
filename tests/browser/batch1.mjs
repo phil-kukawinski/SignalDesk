@@ -62,4 +62,16 @@ export default async ({ send, evaluate, wait, sampleData }) => {
   await check(await evaluate(`getComputedStyle(document.body).transitionDuration`) !== undefined, 'styles still compute');
   await evaluate(`(()=>{const s=document.querySelector('#motion-select');s.value='device';s.dispatchEvent(new Event('change',{bubbles:true}));})()`); await wait(200);
   await check(await evaluate(`document.documentElement.dataset.motion`) === 'device', 'Motion → Follow device');
+
+  // Hide the sidebar: the button (or [) switches to the icon rail, the calendar gets the room, and it's remembered.
+  await evaluate(`showView('calendar')`); await wait(300);
+  const wideBefore = await evaluate(`document.querySelector('.main-area').getBoundingClientRect().width`);
+  await evaluate(`document.querySelector('#sidebar-toggle').click()`); await wait(300);
+  const slim = JSON.parse(await evaluate(`JSON.stringify({mode:document.documentElement.dataset.sidebar,saved:localStorage.getItem('signaldesk-sidebar'),rail:document.querySelector('.sidebar').getBoundingClientRect().width,main:document.querySelector('.main-area').getBoundingClientRect().width,label:document.querySelector('#sidebar-toggle').getAttribute('aria-label'),tip:document.querySelector('.sidebar .nav-item[data-view="calendar"]').title})`));
+  await check(slim.mode === 'slim' && slim.saved === 'slim' && slim.rail < 80 && slim.main > wideBefore + 100 && slim.label === 'Show the sidebar' && slim.tip === 'Content Calendar', 'Hide the sidebar gives the page more room: ' + JSON.stringify({ wideBefore, ...slim }));
+  if (process.env.SHOTS) fs.writeFileSync(`${process.env.SHOTS}sidebar_slim_calendar.png`, Buffer.from((await send('Page.captureScreenshot', { format: 'png' })).result.data, 'base64'));
+  await evaluate(`document.dispatchEvent(new KeyboardEvent('keydown',{key:'[',bubbles:true}))`); await wait(300);
+  const back = JSON.parse(await evaluate(`JSON.stringify({mode:document.documentElement.dataset.sidebar,saved:localStorage.getItem('signaldesk-sidebar'),rail:document.querySelector('.sidebar').getBoundingClientRect().width,tip:document.querySelector('.sidebar .nav-item[data-view="calendar"]').title})`));
+  await check(back.mode === 'full' && back.saved === 'full' && back.rail > 180 && !back.tip, '[ brings the sidebar back: ' + JSON.stringify(back));
+  await evaluate(`showView('overview')`); await wait(200);
 };

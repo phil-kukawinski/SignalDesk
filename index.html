@@ -10,7 +10,7 @@
   <link rel="icon" href="/icons/icon.svg" type="image/svg+xml">
   <link rel="apple-touch-icon" href="/icons/apple-touch-icon.png">
   <meta name="apple-mobile-web-app-capable" content="yes">
-  <script>try{var t=localStorage.getItem('signaldesk-theme')||'system',d=document.documentElement;d.dataset.theme=t==='dark'||(t==='system'&&matchMedia('(prefers-color-scheme: dark)').matches)?'dark':'light';d.dataset.text=localStorage.getItem('signaldesk-text')||'normal';d.dataset.density=localStorage.getItem('signaldesk-density')||'comfortable'}catch(e){}</script>
+  <script>try{var t=localStorage.getItem('signaldesk-theme')||'system',d=document.documentElement;d.dataset.theme=t==='dark'||(t==='system'&&matchMedia('(prefers-color-scheme: dark)').matches)?'dark':'light';d.dataset.text=localStorage.getItem('signaldesk-text')||'normal';d.dataset.density=localStorage.getItem('signaldesk-density')||'comfortable';d.dataset.sidebar=localStorage.getItem('signaldesk-sidebar')==='slim'?'slim':'full'}catch(e){}</script>
   <title>SignalDesk: social media scheduling for freelancers and small agencies</title>
   <meta name="description" content="Plan, approve, and publish to Facebook, Instagram, Threads, X, and LinkedIn for every client, with Pinterest coming soon and ready-to-post reminders for YouTube and TikTok.">
   <link rel="canonical" href="https://socialsignaldesk.com/">
@@ -26,7 +26,7 @@
   <link rel="preload" href="fonts/bricolage-latin.woff2" as="font" type="font/woff2" crossorigin>
   <link rel="preconnect" href="https://zuckwjjzhrcesrzbfdak.supabase.co" crossorigin>
   <link rel="preconnect" href="https://cdn.jsdelivr.net">
-  <link rel="stylesheet" href="css/app.min.css?v=e50e70834c">
+  <link rel="stylesheet" href="css/app.min.css?v=93212ca7ef">
 </head>
 <body class="signed-out">
   <svg class="svg-defs" aria-hidden="true" focusable="false"><defs><linearGradient id="sd-blue" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#0096ff"/><stop offset="1" stop-color="#0058eb"/></linearGradient></defs></svg>
@@ -123,7 +123,7 @@
 
     <main class="main-area">
       <header class="topbar">
-        <div class="breadcrumbs"><span class="workspace-name"></span><span class="slash">/</span><b id="crumb">Command Center</b></div>
+        <div class="breadcrumbs"><button class="icon-button sidebar-toggle" id="sidebar-toggle" type="button" aria-label="Hide the sidebar" title="Hide the sidebar ( [ )"><i data-icon="sidebar"></i></button><span class="workspace-name"></span><span class="slash">/</span><b id="crumb">Command Center</b></div>
         <div class="top-actions"><button class="secondary-button search-button" id="search-button" type="button" aria-label="Search everything"><i data-icon="search"></i><span>Search</span><kbd>⌘K</kbd></button><div class="status-pill"><span></span><b id="storage-status-label">Browser storage</b></div><button class="secondary-button auth-button" id="auth-button" type="button">Sign in</button><div class="notifications-wrap"><button class="icon-button notifications-button" id="notifications-button" type="button" title="Notifications" aria-haspopup="true" aria-expanded="false" aria-controls="notifications-panel" aria-label="Notifications"><svg viewBox="0 0 24 24" aria-hidden="true" focusable="false"><path d="M6 8a6 6 0 0 1 12 0c0 7 3 9 3 9H3s3-2 3-9"/><path d="M10.3 21a1.9 1.9 0 0 0 3.4 0"/></svg><span class="notification-count" id="notification-count" hidden>0</span></button>
 <div class="notifications-panel" id="notifications-panel" hidden role="region" aria-label="Notifications"><div class="notifications-head"><b>Notifications</b><div><button class="text-button" id="mark-all-read" type="button">Mark all read</button><button class="text-button" id="open-notification-prefs" type="button">Preferences</button></div></div><div class="notifications-list" id="notifications-list"></div></div></div><button class="avatar small" id="top-avatar" type="button" title="Account">PK</button></div>
       </header>
@@ -612,7 +612,7 @@ Community 30"></textarea></div><div><label for="client-language">Language on cli
   </template>
   <!-- Loads the app (js/app-files.json lists its sources, combined by `npm run bundle`). Anyone who might be signed in, or who followed
        an invite or password link, gets it right away; other visitors get it when they start to sign in or request an invite. -->
-  <script>(function(){var scripts=['https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2.117.2/dist/umd/supabase.js','js/config.js','js/app.min.js?v=eee0af0a72'],started=false,ready=false,signin=false,form=null;
+  <script>(function(){var scripts=['https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2.117.2/dist/umd/supabase.js','js/config.js','js/app.min.js?v=7028a51b64'],started=false,ready=false,signin=false,form=null;
 function start(){if(started)return;started=true;var markup=document.getElementById('app-markup');markup.replaceWith(markup.content);scripts.forEach(function(src,index){var script=document.createElement('script');script.src=src;script.async=false;if(index===scripts.length-1){script.onload=script.onerror=function(){ready=true;document.documentElement.style.cursor='';if(signin){var button=document.querySelector('[data-open-signin]');if(button)button.click();}if(form)form.requestSubmit();};}document.body.appendChild(script);});}
 function needed(){try{if(location.protocol==='file:'||location.search||(location.hash&&!/^#(features|networks|how|request)$/.test(location.hash))||sessionStorage.length)return true;for(var i=0;i<localStorage.length;i++)if(/^sb-.*-auth-token/.test(localStorage.key(i)))return true;return false;}catch(e){return true;}}
 if(needed()){start();return;}
