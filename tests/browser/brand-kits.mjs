@@ -26,5 +26,11 @@ export default async ({ send, evaluate, wait, log, sampleData }) => {
   if (await evaluate(`document.querySelector('#brand-dialog').open`) || await evaluate(`JSON.stringify(clients[1].brand)`) !== '{}') fail('Remove in the dialog');
   await evaluate(`openBrandKit(clients[2].id);const c=document.querySelector('#brand-color-1');c.value='#00ff00';c.dispatchEvent(new Event('input'));document.querySelector('#brand-form button[type=submit]').click()`); await wait(300);
   if (await evaluate(`clients[2].brand.colors[0]`) !== '#00ff00') fail('picked colors save');
+  // Rename: duplicates are refused; posts and approvals follow the new name.
+  await evaluate(`savedPosts.unshift({id:'p-r',title:'Rum post',client:clients[2].name,status:'Draft'});approvals.unshift({id:'a-r',title:'Rum post',client:clients[2].name,status:'In Review'});window.__old=clients[2].name;openBrandKit(clients[2].id);document.querySelector('#brand-name').value=clients[0].name.toUpperCase();document.querySelector('#brand-form button[type=submit]').click()`); await wait(300);
+  if (!/already have a client/.test(await evaluate(`document.querySelector('#brand-message').textContent`)) || !await evaluate(`document.querySelector('#brand-dialog').open`)) fail('a duplicate name is refused');
+  await evaluate(`document.querySelector('#brand-name').value='  Revere   American Rum ';document.querySelector('#brand-form button[type=submit]').click()`); await wait(500);
+  const renamed = JSON.parse(await evaluate(`JSON.stringify({name:clients[2].name,initials:clients[2].initials,post:savedPosts.find(p=>p.id==='p-r').client,approval:approvals.find(a=>a.id==='a-r').client,old:savedPosts.some(p=>p.client===__old),card:document.querySelector('#client-grid')?.textContent.includes('Revere American Rum')||document.querySelector('#brand-kits-list').textContent.includes('Revere American Rum'),option:[...document.querySelector('#client-select').options].some(o=>o.value==='Revere American Rum')})`));
+  if (renamed.name !== 'Revere American Rum' || renamed.initials !== 'RA' || renamed.post !== 'Revere American Rum' || renamed.approval !== 'Revere American Rum' || renamed.old || !renamed.card || !renamed.option) fail('rename: ' + JSON.stringify(renamed));
   log.push('brand kits checked');
 };

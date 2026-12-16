@@ -3,7 +3,7 @@
 // they get the welcome tour instead.
 const WHATS_NEW={id:'2026-12-ai-label',items:[
   'New: Made with AI (Studio → More options) adds Meta’s AI label to the post on Facebook and Instagram, so realistic AI images don’t lose reach. Spreadsheet imports have it too: tick it for every post, or add an ai column.',
-  'Settings → Brand kits lists every client’s kit, to edit or remove it. Remove brand kit is in the kit itself too, with Undo.',
+  'Settings → Brand kits lists every client’s kit, to edit or remove it. Remove brand kit is in the kit itself too, with Undo, and the kit can now rename the client.',
   'Need more room? The button at the top left (or the [ key) shrinks the sidebar to icons, so the calendar gets the space. It remembers your choice.',
   'Coming up on Home now counts only posts about each date, and the ✕ hides a date that isn’t a fit. It stays hidden, and its reminders stop.',
   'Instagram Reels with a PNG cover now publish: the cover is turned into the JPEG Instagram requires. A post that’s going out after Retry now says Publishing instead of Scheduled.',

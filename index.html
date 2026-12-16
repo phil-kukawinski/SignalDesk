@@ -368,6 +368,7 @@
       <h2 id="brand-title">Brand kit</h2>
       <p>Guidelines the checklist and AI proofreading use for this client, plus its posting queue.</p>
       <div class="brand-site"><label for="brand-website">Website</label><div class="brand-site-row"><input id="brand-website" class="field" type="url" maxlength="300" placeholder="https://theirsite.com" autocomplete="off"><button class="secondary-button" type="button" id="brand-fill-site"><i data-icon="sparkles"></i>Fill from website</button></div><p class="option-hint" id="brand-fill-status">SignalDesk reads their homepage and About page, then drafts the fields below for you to review. Nothing is saved until you select Save.</p></div>
+      <label for="brand-name">Client name</label><input id="brand-name" class="field" maxlength="60" required autocomplete="off">
       <label for="brand-desc">About the client</label><textarea id="brand-desc" class="field option-textarea" maxlength="400"></textarea>
       <label for="brand-voice">Brand voice</label><textarea id="brand-voice" class="field option-textarea" maxlength="1500" placeholder="e.g. Warm, practical, never salesy. Speak to teachers as peers."></textarea>
       <div class="brand-grid"><div><label for="brand-hashtags">Always include</label><input id="brand-hashtags" class="field" placeholder="#brightschoolkits"></div><div><label for="brand-banned">Words to avoid</label><input id="brand-banned" class="field" placeholder="cheap, guarantee"></div></div>
@@ -613,7 +614,7 @@ Community 30"></textarea></div><div><label for="client-language">Language on cli
   </template>
   <!-- Loads the app (js/app-files.json lists its sources, combined by `npm run bundle`). Anyone who might be signed in, or who followed
        an invite or password link, gets it right away; other visitors get it when they start to sign in or request an invite. -->
-  <script>(function(){var scripts=['https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2.117.2/dist/umd/supabase.js','js/config.js','js/app.min.js?v=c5167566aa'],started=false,ready=false,signin=false,form=null;
+  <script>(function(){var scripts=['https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2.117.2/dist/umd/supabase.js','js/config.js','js/app.min.js?v=8bc46f864d'],started=false,ready=false,signin=false,form=null;
 function start(){if(started)return;started=true;var markup=document.getElementById('app-markup');markup.replaceWith(markup.content);scripts.forEach(function(src,index){var script=document.createElement('script');script.src=src;script.async=false;if(index===scripts.length-1){script.onload=script.onerror=function(){ready=true;document.documentElement.style.cursor='';if(signin){var button=document.querySelector('[data-open-signin]');if(button)button.click();}if(form)form.requestSubmit();};}document.body.appendChild(script);});}
 function needed(){try{if(location.protocol==='file:'||location.search||(location.hash&&!/^#(features|networks|how|request)$/.test(location.hash))||sessionStorage.length)return true;for(var i=0;i<localStorage.length;i++)if(/^sb-.*-auth-token/.test(localStorage.key(i)))return true;return false;}catch(e){return true;}}
 if(needed()){start();return;}
