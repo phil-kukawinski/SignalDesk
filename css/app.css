@@ -1993,3 +1993,15 @@ tr.net-row>td:first-child{box-shadow:inset 3px 0 0 var(--net)}
 html[data-sidebar="slim"] .sidebar-toggle{color:var(--accent-text)}
 @media(min-width:701px){html[data-sidebar="slim"] .sidebar{width:66px;padding:17px 8px}html[data-sidebar="slim"] .brand{padding:0 7px 22px}html[data-sidebar="slim"] .brand-name,html[data-sidebar="slim"] .workspace-switcher,html[data-sidebar="slim"] .nav-label,html[data-sidebar="slim"] .nav-item:not(.active){font-size:0}html[data-sidebar="slim"] .brand strong,html[data-sidebar="slim"] .brand small,html[data-sidebar="slim"] .workspace-switcher>*:not(.workspace-dot),html[data-sidebar="slim"] .nav-item:not(.active) .nav-icon~*,html[data-sidebar="slim"] .profile>div:not(.avatar),html[data-sidebar="slim"] .profile>.profile-text,html[data-sidebar="slim"] .profile>.chevron,html[data-sidebar="slim"] .help-card{display:none}html[data-sidebar="slim"] .nav-item{justify-content:center;padding:12px 4px;font-size:0}html[data-sidebar="slim"] .nav-item .nav-icon{font-size:calc(17px*var(--fs,1))}html[data-sidebar="slim"] .nav-item.active{font-size:0}html[data-sidebar="slim"] .nav-count{display:none}html[data-sidebar="slim"] .main-area{margin-left:66px}}
 @media(max-width:700px){.sidebar-toggle{display:none}}
+
+/* Settings → Brand kits */
+.brand-kits-list{display:grid;gap:10px}
+.brand-kit-row{display:flex;align-items:center;gap:12px;padding:10px 12px;border:1px solid var(--border);border-radius:12px}
+.text-button.danger-text{color:var(--danger-text)}
+.brand-kit-row .client-logo{flex:0 0 auto;width:36px;height:36px;font-size:13px}
+.brand-kit-info{flex:1;min-width:0;display:grid;gap:2px}
+.brand-kit-info small{color:var(--muted);overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.brand-kit-row .brand-swatches{margin:0}
+.brand-kit-actions{display:flex;align-items:center;gap:8px}
+#brand-remove{margin-left:auto}
+@media(max-width:620px){.brand-kit-row{flex-wrap:wrap}.brand-kit-actions{width:100%}}
