@@ -1620,3 +1620,9 @@ grant all on public.email_notes to service_role;
 alter table public.notification_preferences add column if not exists planning_hidden text[] not null default '{}';
 alter table public.notification_preferences drop constraint if exists notification_preferences_hidden_check;
 alter table public.notification_preferences add constraint notification_preferences_hidden_check check (cardinality(planning_hidden) <= 300);
+
+-- People save these settings from the browser, so they can write them too: planning reminders, the week-ahead email,
+-- and hidden Coming up dates. (Re-run after adding a column people save themselves.)
+grant insert (planning_leads, planning_scope, planning_hidden, week_ahead),
+  update (planning_leads, planning_scope, planning_hidden, week_ahead)
+  on public.notification_preferences to authenticated;
