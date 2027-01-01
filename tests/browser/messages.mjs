@@ -75,6 +75,14 @@ export default async ({ send, evaluate, wait, log, sampleData }) => {
   if (!(await evaluate(`__calls.some(c=>c.action==='open-comments'&&c.clientId===clients[1].id)`))) fail('Needs a reply should check the chosen client');
   if (/Ana Ruiz/.test(await evaluate(`document.querySelector('#conversation-list').innerText`))) fail('Messages should switch too');
   await evaluate(`document.querySelector('#inbox-client-tabs [data-inbox-client="'+clients[0].id+'"]').click()`); await wait(300);
+  // Every client's tab counts its own comments needing a reply, not just the open client's.
+  await evaluate(`(()=>{const a=clients[0].id,b=clients[1].id;window.__api=callSocialApi;
+    callSocialApi=async body=>{if(body.action==='open-comments'){__calls.push(body);const n=body.clientId===a?3:body.clientId===b?1:0;return{comments:Array.from({length:n},(_,i)=>({jobId:'j'+i,postId:'p'+i,clientId:body.clientId,platform:'facebook',postTitle:'Post',postUrl:'',id:body.clientId+i,author:'Sam',text:'Hi',at:new Date().toISOString()})),counts:{}};}return __api(body);};
+    commentCounts.clear();openCommentsCache={key:null,at:0,data:null,loading:false,error:''};loadOpenComments(true);})()`); await wait(1200);
+  const counted = await evaluate(`[...document.querySelectorAll('#inbox-client-tabs [data-inbox-client]')].map(b=>b.innerText.replace(/\\s+/g,' ').trim()).join('|')+' / '+document.querySelector('.nav-item[data-view="inbox"] .nav-count').textContent`);
+  const second = await evaluate(`clients[1].name`);
+  if (!/PK Works 4/.test(counted) || !counted.includes(second + ' 2') || !/ \/ 6$/.test(counted)) fail('each tab counts its own messages and comments: ' + counted);
+  await evaluate(`callSocialApi=__api;commentCounts.clear();openCommentsCache={key:null,at:0,data:null,loading:false,error:''};loadOpenComments(true)`); await wait(300);
   await evaluate(`document.querySelector('[data-conversation="t1"]').click()`); await wait(300);
 
   // Folders: Unread, Inbox, Archived.
@@ -123,4 +131,5 @@ export default async ({ send, evaluate, wait, log, sampleData }) => {
   await evaluate(`window.fetch=async()=>({text:async()=>'<script src="js/app.min.js?v=newer1"></script>'});appVersionCheckedAt=0;checkAppVersion()`); await wait(200);
   if (!/SignalDesk was updated/.test(await evaluate(`document.querySelector('#update-banner')?.innerText||''`))) fail('a new version should offer a reload');
   await evaluate(`document.querySelector('[data-dismiss-update]').click();window.fetch=window.__fetch`);
+
 };

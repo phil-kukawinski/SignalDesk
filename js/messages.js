@@ -41,8 +41,8 @@ function pickInboxClient(id){inboxClient=id;try{localStorage.setItem(MESSAGES_CL
   renderMessagesPanel();renderCommentsPanel();loadOpenComments();}
 // Each tab counts unread messages, plus comments needing a reply once they've been checked for that client.
 function renderInboxTabs(){
-  const tabs=$('#inbox-client-tabs');if(!tabs)return;const list=inboxClients(),current=currentInboxClient();tabs.hidden=list.length<2;if(tabs.hidden)return;
-  tabs.innerHTML=list.map(client=>{const waiting=(messagesCache.data?.conversations||[]).filter(item=>item.clientId===client.id&&countsAsUnread(item)).length+(openCommentsCache.key===client.id?openCommentCount():0);
+  const tabs=$('#inbox-client-tabs');if(!tabs)return;const list=inboxClients(),current=currentInboxClient();tabs.hidden=list.length<2;if(tabs.hidden)return;syncCommentCount();if($('#view-inbox')?.classList.contains('active'))loadCommentCounts();
+  tabs.innerHTML=list.map(client=>{const waiting=messagesNeedingReply(client.id)+clientCommentCount(client.id);
     return`<button type="button" role="tab" aria-selected="${client.id===current}" class="${client.id===current?'active':''}" data-inbox-client="${escapeHtml(client.id)}"><span class="client-dot" style="background:${escapeHtml(client.color||'var(--accent)')}"></span>${escapeHtml(client.name)}${waiting?` <span class="count-badge">${waiting}</span>`:''}</button>`;}).join('');
 }
 function findConversation(connectionId,conversationId){return(messagesCache.data?.conversations||[]).find(item=>item.connectionId===connectionId&&item.id===conversationId);}

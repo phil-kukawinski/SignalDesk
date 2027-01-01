@@ -29,13 +29,21 @@ async function loadOpenComments(force=false){
   if(!force&&openCommentsCache.key===key&&Date.now()-openCommentsCache.at<OPEN_COMMENTS_TTL)return openCommentsCache.data;
   if(openCommentsCache.loading)return openCommentsCache.data;
   openCommentsCache.loading=true;renderNeedsReply();
-  try{const data=await callSocialApi({action:'open-comments',clientId:key});openCommentsCache={key,at:Date.now(),data,loading:false,error:''};}
+  try{const data=await callSocialApi({action:'open-comments',clientId:key});openCommentsCache={key,at:Date.now(),data,loading:false,error:''};if(key)commentCounts.set(key,{count:data?.comments?.length||0,at:Date.now()});}
   catch(error){openCommentsCache={...openCommentsCache,key,at:Date.now(),loading:false,error:/comment_states|schema/.test(error.message)?'The comment inbox needs a quick database update. Run supabase/schema.sql in Supabase.':error.message};}
-  renderNeedsReply();renderCommentsPanel();renderCommandCenter();return openCommentsCache.data;
+  renderNeedsReply();renderCommentsPanel();renderCommandCenter();renderInboxCount();if(typeof renderInboxTabs==='function')renderInboxTabs();return openCommentsCache.data;
 }
+// Comments needing a reply for each client, so every Social Inbox tab shows its own number. The open client's count
+// is live; the others are checked in the background, one client at a time, at most every 15 minutes.
+const commentCounts=new Map();let commentCountsLoading=false;
+function syncCommentCount(){if(openCommentsCache.key&&openCommentsCache.data)commentCounts.set(openCommentsCache.key,{count:openCommentCount(),at:openCommentsCache.at});}
+function clientCommentCount(id){if(openCommentsCache.data&&openCommentsCache.key===id)return openCommentCount();const known=commentCounts.get(id);if(known)return known.count;if(openCommentsCache.data&&!openCommentsCache.key)return openCommentsCache.data.comments.filter(item=>item.clientId===id).length;return 0;}
+function commentsWaiting(){if(openCommentsCache.data&&!openCommentsCache.key&&!commentCounts.size)return openCommentCount();return clients.reduce((sum,client)=>sum+clientCommentCount(client.id),0);}
+async function loadCommentCounts(){if(commentCountsLoading||!cloudFeaturesAvailable()||currentRole!=='admin'||typeof inboxClients!=='function')return;const due=inboxClients().filter(client=>client.id!==openCommentsCache.key&&Date.now()-(commentCounts.get(client.id)?.at||0)>=OPEN_COMMENTS_TTL);if(!due.length)return;commentCountsLoading=true;
+  try{for(const client of due){try{const data=await callSocialApi({action:'open-comments',clientId:client.id});commentCounts.set(client.id,{count:data?.comments?.length||0,at:Date.now()});}catch{commentCounts.set(client.id,{count:commentCounts.get(client.id)?.count||0,at:Date.now()});}renderInboxTabs();renderInboxCount();}}finally{commentCountsLoading=false;}}
 function openCommentCount(){return openCommentsCache.data?.comments?.length||0;}
 function markCommentAnswered(jobId,commentId){const data=openCommentsCache.data;if(!data)return;const before=data.comments.length;data.comments=data.comments.filter(item=>!(item.jobId===jobId&&item.id===commentId));if(data.comments.length!==before&&data.counts[jobId])data.counts[jobId]-=1;renderNeedsReply();renderCommentsPanel();renderInboxCount();}
-function renderInboxCount(){const badge=$('.nav-item[data-view="inbox"] .nav-count');if(!badge)return;const count=openCommentCount()+(typeof messagesNeedingReply==='function'?messagesNeedingReply():0);badge.textContent=count>99?'99+':String(count);badge.hidden=!count;}
+function renderInboxCount(){const badge=$('.nav-item[data-view="inbox"] .nav-count');if(!badge)return;syncCommentCount();const count=commentsWaiting()+(typeof messagesNeedingReply==='function'?messagesNeedingReply():0);badge.textContent=count>99?'99+':String(count);badge.hidden=!count;}
 function renderNeedsReply(){
   const panel=$('#post-comments-panel');if(!panel||panel.hidden)return;let box=$('#needs-reply');
   if(!box){box=document.createElement('section');box.id='needs-reply';box.className='needs-reply';box.setAttribute('aria-label','Comments that need a reply');$('.panel-header',panel).insertAdjacentElement('afterend',box);}

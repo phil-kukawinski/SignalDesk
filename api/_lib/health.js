@@ -136,14 +136,16 @@ function featureChecks(tables) {
 async function accountChecks(workspaceId, clientNames) {
   const connections = await listConnections(workspaceId);
   const soon = Date.now() + 7 * 86400000;
-  return connections.map((item) => {
-    const name = `${clientNames[item.client_id] || item.client_id} · ${PLATFORM_LABELS[item.platform] || item.platform}`;
-    const who = item.display_name || item.username || item.external_id;
-    if (item.status === 'needs_reauth') return check('accounts', item.id, name, 'error', `${who}: ${item.last_error || 'needs to be reconnected.'}`, 'Reconnect it in Social Accounts.');
-    const expires = item.refresh_expires_at || item.token_expires_at;
-    if (expires && Date.parse(expires) < soon) return check('accounts', item.id, name, 'warn', `${who}: sign-in expires ${new Date(expires).toLocaleDateString('en-US', { month: 'short', day: 'numeric' })}.`, 'Reconnect it before then.');
-    return check('accounts', item.id, name, 'ok', `${who}${expires ? `, sign-in good until ${new Date(expires).toLocaleDateString('en-US', { month: 'short', day: 'numeric' })}` : ''}.`);
-  });
+  return connections.map((item) => ({ ...accountCheck(item, clientNames, soon), clientId: item.client_id, platform: item.platform }));
+}
+
+function accountCheck(item, clientNames, soon) {
+  const name = `${clientNames[item.client_id] || item.client_id} · ${PLATFORM_LABELS[item.platform] || item.platform}`;
+  const who = item.display_name || item.username || item.external_id;
+  if (item.status === 'needs_reauth') return check('accounts', item.id, name, 'error', `${who}: ${item.last_error || 'needs to be reconnected.'}`, 'Reconnect it in Social Accounts.');
+  const expires = item.refresh_expires_at || item.token_expires_at;
+  if (expires && Date.parse(expires) < soon) return check('accounts', item.id, name, 'warn', `${who}: sign-in expires ${new Date(expires).toLocaleDateString('en-US', { month: 'short', day: 'numeric' })}.`, 'Reconnect it before then.');
+  return check('accounts', item.id, name, 'ok', `${who}${expires ? `, sign-in good until ${new Date(expires).toLocaleDateString('en-US', { month: 'short', day: 'numeric' })}` : ''}.`);
 }
 
 async function recentProblems(workspaceId, clientNames) {

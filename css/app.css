@@ -2005,3 +2005,10 @@ html[data-sidebar="slim"] .sidebar-toggle{color:var(--accent-text)}
 .brand-kit-actions{display:flex;align-items:center;gap:8px}
 #brand-remove{margin-left:auto}
 @media(max-width:620px){.brand-kit-row{flex-wrap:wrap}.brand-kit-actions{width:100%}}
+
+/* Setup & health: status icons that go where the fix is */
+.health-icon-link{cursor:pointer;border:0;font:inherit;text-decoration:none;transition:transform .1s,box-shadow .15s}
+.health-icon-link:hover,.health-icon-link:focus-visible{transform:scale(1.08);box-shadow:0 0 0 2px var(--accent)}
+.health-fix{margin-top:6px}
+.social-account-card.is-flash{box-shadow:0 0 0 2px var(--accent);transition:box-shadow .3s}
+a.health-fix{text-decoration:none;display:inline-block}
