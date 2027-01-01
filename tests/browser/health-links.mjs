@@ -23,5 +23,18 @@ export default async ({ send, evaluate, wait, log, sampleData }) => {
   await evaluate(`[...document.querySelectorAll('#health-body [data-health-account]')].find(b=>b.dataset.platform==='twitter').click()`); await wait(1200);
   const went = JSON.parse(await evaluate(`JSON.stringify({view:document.querySelector('#view-social-accounts').classList.contains('active'),client:document.querySelector('#accounts-client-select').value,asked:__calls.filter(c=>c.action==='accounts').map(c=>c.clientId).pop(),flash:document.querySelector('[data-account-platform="twitter"]')?.classList.contains('is-flash')})`));
   if (!went.view || went.client !== await evaluate(`clients[0].name`) || went.asked !== await evaluate(`clients[0].id`) || !went.flash) fail('the X icon opens its card: ' + JSON.stringify(went));
+  // The sidebar dot shows while something is broken or needs a look.
+  if (await evaluate(`document.querySelector('.sidebar .nav-item[data-view="settings"] .nav-dot')?.dataset.level||''`) !== 'error') fail('Settings shows a dot for a broken check');
+  await evaluate(`setHealthDot({counts:{ok:3}})`);
+  if (await evaluate(`!!document.querySelector('.sidebar .nav-dot')`)) fail('the dot goes away when all is well');
+  // A sign-in notification opens the account's card.
+  await evaluate(`markNotificationsRead=async()=>{};showView('overview');notificationItems=[{id:'n1',type:'connection_expiring',category:'publishing',title:'Reconnect X',body:'',view:'social-accounts',data:{clientId:clients[0].id,platform:'twitter'},created_at:new Date().toISOString()}];renderNotifications();document.querySelector('[data-notification="n1"]').click()`); await wait(1200);
+  if (!await evaluate(`document.querySelector('#view-social-accounts').classList.contains('active')&&document.querySelector('[data-account-platform="twitter"]')?.classList.contains('is-flash')`)) fail('the notification opens the X card');
+  // Connecting Facebook: the chooser says how to add a missing Page.
+  await evaluate(`openConnectChooser('s1',{clientId:clients[0].id,candidates:[{key:'facebook:1',platform:'facebook',displayName:'PK Works'}]})`); await wait(200);
+  if (!/Edit previous settings/.test(await evaluate(`document.querySelector('#connect-options').textContent`))) fail('the chooser explains a missing Page');
+  await evaluate(`document.querySelector('#connect-dialog').close();openConnectChooser('s2',{clientId:clients[0].id,candidates:[{key:'linkedin:1',platform:'linkedin',displayName:'PK'}]})`); await wait(100);
+  if (/Edit previous settings/.test(await evaluate(`document.querySelector('#connect-options').textContent`))) fail('the Page tip is only for Facebook and Instagram');
+  await evaluate(`document.querySelector('#connect-dialog').close()`);
   log.push('health links checked');
 };

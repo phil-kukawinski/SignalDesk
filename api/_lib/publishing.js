@@ -91,7 +91,8 @@ async function markNeedsReauth(connectionId, message, { alert = true } = {}) {
     await require('./notify').notify({
       workspaceId: before.workspace_id, audience: 'admins', type: 'connection_signed_out', category: 'publishing',
       title: `Reconnect ${label(before.platform)}${client ? ` for ${client.name}` : ''}`,
-      body: `${String(message || 'The network signed SignalDesk out.').slice(0, 200)} Scheduled posts to this account will fail until it’s reconnected.`, view: 'social-accounts'
+      body: `${String(message || 'The network signed SignalDesk out.').slice(0, 200)} Scheduled posts to this account will fail until it’s reconnected.`, view: 'social-accounts',
+      data: { clientId: before.client_id, platform: before.platform }
     });
   }
 }
@@ -595,11 +596,11 @@ async function maintainConnections({ encryptionKey, limit = 20 } = {}) {
     const name = `${label(connection.platform)}${client ? ` for ${client.name}` : ''}`;
     if (expires <= Date.now()) {
       await markNeedsReauth(connection.id, `The ${label(connection.platform)} sign-in expired. Reconnect the account.`, { alert: false });
-      await notify({ workspaceId: connection.workspace_id, audience: 'admins', type: 'connection_expired', category: 'publishing', title: `Reconnect ${name}`, body: 'The sign-in expired, so scheduled posts to this account will fail until it is reconnected.', view: 'social-accounts' });
+      await notify({ workspaceId: connection.workspace_id, audience: 'admins', type: 'connection_expired', category: 'publishing', title: `Reconnect ${name}`, body: 'The sign-in expired, so scheduled posts to this account will fail until it is reconnected.', view: 'social-accounts', data: { clientId: connection.client_id, platform: connection.platform } });
       expired += 1;
     } else if (!connection.expiry_notified_at) {
       const date = new Date(expires).toLocaleDateString('en-US', { month: 'long', day: 'numeric' });
-      await notify({ workspaceId: connection.workspace_id, audience: 'admins', type: 'connection_expiring', category: 'publishing', title: `Reconnect ${name} by ${date}`, body: `${label(connection.platform)} sign-ins last a limited time. Reconnect in Social Accounts to keep scheduled posts going out.`, view: 'social-accounts' });
+      await notify({ workspaceId: connection.workspace_id, audience: 'admins', type: 'connection_expiring', category: 'publishing', title: `Reconnect ${name} by ${date}`, body: `${label(connection.platform)} sign-ins last a limited time. Reconnect in Social Accounts to keep scheduled posts going out.`, view: 'social-accounts', data: { clientId: connection.client_id, platform: connection.platform } });
       await databaseRequest(`social_connections?id=eq.${connection.id}`, { method: 'PATCH', headers: { prefer: 'return=minimal' }, body: JSON.stringify({ expiry_notified_at: nowIso() }) });
       warned += 1;
     }

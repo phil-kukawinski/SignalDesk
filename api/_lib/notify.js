@@ -103,6 +103,12 @@ async function sendEmail(to, subject, content, { replyTo = null } = {}) {
 // Creates in-app notifications and sends immediate emails. Never throws: a failed
 // notification must not undo the action that triggered it.
 // `email` ({ intro, sections }) gives the emailed version more detail than the in-app notification.
+// Where an email's button goes: an account's card in Social Accounts when the notification names one, else the view.
+function viewHash(view, data = {}) {
+  if (view === 'social-accounts' && data.clientId) return new URLSearchParams({ view, client: data.clientId, ...(data.platform ? { platform: data.platform } : {}) }).toString();
+  return view;
+}
+
 async function notify({ workspaceId, audience = 'admins', userIds = [], excludeUserId, type, category, title, body = '', view = null, data = {}, cta = null, level = null, email = null }) {
   const urgent = URGENT_TYPES.has(type);
   const status = levelFor(type, level);
@@ -123,7 +129,7 @@ async function notify({ workspaceId, audience = 'admins', userIds = [], excludeU
       for (const member of recipients) {
         const prefs = withDefaults(preferences.get(member.user_id));
         if (!(prefs.email_frequency === 'immediate' || (urgent && prefs.email_frequency !== 'off')) || !prefs.email_categories.includes(category) || !member.email) continue;
-        await sendEmail(member.email, ['emergency', 'warning'].includes(status) ? `${STATUS_LEVELS[status].label}: ${title}` : title, renderEmail({ heading: title, intro: email?.intro || body || 'There is new activity in your SignalDesk workspace.', sections: email?.sections || [], ...(view ? { ctaUrl: `${appUrl().replace(/\/+$/, '')}/#${view}` } : {}), status: status === 'info' ? null : STATUS_LEVELS[status], ...(cta ? { ctaLabel: cta.label, ctaUrl: cta.url } : {}) }))
+        await sendEmail(member.email, ['emergency', 'warning'].includes(status) ? `${STATUS_LEVELS[status].label}: ${title}` : title, renderEmail({ heading: title, intro: email?.intro || body || 'There is new activity in your SignalDesk workspace.', sections: email?.sections || [], ...(view ? { ctaUrl: `${appUrl().replace(/\/+$/, '')}/#${viewHash(view, data)}` } : {}), status: status === 'info' ? null : STATUS_LEVELS[status], ...(cta ? { ctaLabel: cta.label, ctaUrl: cta.url } : {}) }))
           .catch((error) => console.error('Immediate email failed:', error.message));
       }
     }

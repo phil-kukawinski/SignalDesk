@@ -60,7 +60,7 @@ module.exports = async function handler(req, res) {
   if (!code) return fail('No sign-in code came back. Try again.');
   try {
     const { candidates, secret } = await PROVIDERS[session.provider].exchange(code, { state });
-    if (!candidates.length) return fail(session.provider === 'meta' ? 'No Facebook Pages were shared. Choose at least one Page when Facebook asks.' : 'No accounts were found to connect.');
+    if (!candidates.length) return fail(session.provider === 'meta' ? 'No Facebook Pages were shared. Connect again, choose Edit previous settings when Facebook asks, and tick each Page (and its Instagram account).' : 'No accounts were found to connect.');
     await databaseRequest(`oauth_sessions?id=eq.${session.id}`, {
       method: 'PATCH', headers: { prefer: 'return=minimal' },
       body: JSON.stringify({ status: 'authorized', candidates, secret_ciphertext: encryptSecret(JSON.stringify(secret), encryptionKey) })

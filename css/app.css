@@ -2012,3 +2012,10 @@ html[data-sidebar="slim"] .sidebar-toggle{color:var(--accent-text)}
 .health-fix{margin-top:6px}
 .social-account-card.is-flash{box-shadow:0 0 0 2px var(--accent);transition:box-shadow .3s}
 a.health-fix{text-decoration:none;display:inline-block}
+/* Settings in the sidebar: a dot when Setup & health has something to fix */
+.nav-item[data-view="settings"]{position:relative}
+.nav-dot{width:8px;height:8px;border-radius:50%;margin-left:auto;flex:0 0 auto;background:var(--warning,#e0a800)}
+.nav-dot[data-level="error"]{background:var(--danger)}
+@media(max-width:950px){.nav-dot{position:absolute;top:8px;right:10px;margin:0}}
+@media(min-width:701px){html[data-sidebar="slim"] .nav-dot{position:absolute;top:8px;right:10px;margin:0}}
+.brand-copy{display:grid;gap:4px;margin-bottom:6px}

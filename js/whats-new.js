@@ -3,6 +3,7 @@
 // they get the welcome tour instead.
 const WHATS_NEW={id:'2026-12-ai-label',items:[
   'New: Made with AI (Studio → More options) adds Meta’s AI label to the post on Facebook and Instagram, so realistic AI images don’t lose reach. Spreadsheet imports have it too: tick it for every post, or add an ai column.',
+  'A dot beside Settings means Setup & health has something to fix. Sign-in notifications and emails now open that account’s card, brand kits can copy from another client, and the Facebook account picker explains how to add a missing Page.',
   'Settings → Setup & health: select a status icon, or the button under a warning, to go straight to the fix. An account opens its card in Social Accounts.',
   'Social Inbox: every client’s tab now shows its own number of messages and comments waiting, so you can see where the rest are without clicking through.',
   'Settings → Brand kits lists every client’s kit, to edit or remove it. Remove brand kit is in the kit itself too, with Undo, and the kit can now rename the client.',
